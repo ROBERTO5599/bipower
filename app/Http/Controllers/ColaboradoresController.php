@@ -24,7 +24,7 @@ class ColaboradoresController extends Controller
 
         $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
-        if ($sucursales->isEmpty()) {
+        if ($sucursales->isEmpty() && auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') {
             $sucursales = Sucursal::whereNotNull('id_valora_mas')
                 ->whereIn('id_valora_mas', $availableDbs)
                 ->where('nombre', 'not like', '%OFICINA%')
@@ -60,7 +60,7 @@ class ColaboradoresController extends Controller
         $regionalUserId = $request->input('regional_user_id');
         $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
-        if ($sucursales->isEmpty()) {
+        if ($sucursales->isEmpty() && auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') {
             $sucursales = Sucursal::whereNotNull('id_valora_mas')
                 ->whereIn('id_valora_mas', $availableDbs)
                 ->where('nombre', 'not like', '%OFICINA%')
@@ -118,9 +118,18 @@ class ColaboradoresController extends Controller
         ];
 
         $baseConfig = Config::get('database.connections.mysql');
-        
+
+        $cIni = \Carbon\Carbon::parse(substr($rawInicio, 0, 10));
+        $cFin = \Carbon\Carbon::parse(substr($rawFin, 0, 10));
+        $diasPeriodo = max(1, $cIni->diffInDays($cFin) + 1);
+        $esMesCompleto = ($cIni->day === 1 && $cIni->year === $cFin->year && $cIni->month === $cFin->month && $cFin->isSameDay($cFin->copy()->endOfMonth()));
+        $factorPeriodo = $esMesCompleto ? 1.0 : ($diasPeriodo / 30.0);
+
         $activeUsers = User::where('status', 0)->get();
-        
+        $activeUsersById = $activeUsers->keyBy('id');
+        $selectedSucursalIds = $sucursalesSeleccionadas->pluck('id')->map(fn($id) => (int)$id)->toArray();
+        $sucursalNamesById = $sucursalesSeleccionadas->pluck('nombre', 'id')->toArray();
+
         $nominaTotal = 0;
         $nominaSucursal = 0;
         $numEmpleados = 0;
@@ -170,16 +179,28 @@ class ColaboradoresController extends Controller
                 $bindsMovs[] = $fechaInicio;
                 $bindsMovs[] = $fechaFin;
 
-                $unionsVtas[] = "SELECT {$sId} as suc_id, u.nombre as empleado, COUNT(v.cod_venta) as tickets, SUM(dv.venta10) as monto,
-                                        SUM(COALESCE((CASE WHEN v.cod_tipo_prenda = 1 THEN a.prestamo WHEN v.cod_tipo_prenda = 2 THEN au.prestamo WHEN v.cod_tipo_prenda = 3 THEN va.prestamo ELSE 0 END), 0)) as costo
+                $unionsVtas[] = "SELECT {$sId} as suc_id, v.cod_usuario, u.nombre as empleado, COUNT(DISTINCT v.cod_venta) as tickets, SUM(dv.venta10) as monto,
+                                        SUM(COALESCE((
+                                            CASE
+                                                WHEN v.cod_tipo_prenda = 1 THEN COALESCE(a.prestamo, h.prestamo)
+                                                WHEN v.cod_tipo_prenda = 2 THEN COALESCE(au.prestamo, h.prestamo)
+                                                WHEN v.cod_tipo_prenda = 3 THEN COALESCE(va.prestamo, h.prestamo)
+                                                ELSE h.prestamo
+                                            END
+                                        ), 0)) as costo
                                  FROM `{$db}`.ventas v
                                  INNER JOIN `{$db}`.detalle_venta dv ON dv.cod_venta = v.cod_venta
                                  LEFT JOIN `{$db}`.alhajas a ON v.cod_tipo_prenda = 1 AND dv.cod_prenda = a.cod_alhaja
                                  LEFT JOIN `{$db}`.autos au ON v.cod_tipo_prenda = 2 AND dv.cod_prenda = au.cod_auto
                                  LEFT JOIN `{$db}`.varios va ON v.cod_tipo_prenda = 3 AND dv.cod_prenda = va.cod_varios
+                                 LEFT JOIN (
+                                     SELECT cod_prenda, cod_tipo_prenda, prestamo,
+                                            ROW_NUMBER() OVER (PARTITION BY cod_prenda, cod_tipo_prenda ORDER BY id_historico DESC) as rn
+                                     FROM `{$db}`.historico_articulos
+                                 ) h ON h.cod_prenda = dv.cod_prenda AND h.cod_tipo_prenda = v.cod_tipo_prenda AND h.rn = 1
                                  INNER JOIN `{$db}`.usuarios u ON v.cod_usuario = u.cod_usuario
-                                 WHERE v.f_venta BETWEEN ? AND ? AND v.f_cancela IS NULL
-                                 GROUP BY u.nombre";
+                                 WHERE v.f_venta BETWEEN ? AND ? AND v.f_cancela IS NULL AND COALESCE(dv.activo, 1) = 1
+                                 GROUP BY v.cod_usuario, u.nombre";
                 $bindsVtas[] = $fechaInicio;
                 $bindsVtas[] = $fechaFin;
 
@@ -187,9 +208,9 @@ class ColaboradoresController extends Controller
                                           CASE 
                                               WHEN c.cod_tipo_prenda = 2 THEN 'AUTOS'
                                               WHEN c.cod_tipo_prenda = 3 THEN 'VARIOS'
-                                              WHEN c.cod_tipo_prenda = 1 AND (cat.categoria = 'PLATA' OR a.kilataje IN (925, 720, 800, 900, 500)) THEN 'PLATA'
-                                              WHEN c.cod_tipo_prenda = 1 AND (cat.categoria = 'ORO' OR a.kilataje IN (8, 10, 12, 14, 18, 21, 22, 24)) THEN 'ORO'
-                                              WHEN c.cod_tipo_prenda = 1 AND cat.categoria = 'ACERO' THEN 'VARIOS'
+                                              WHEN c.cod_tipo_prenda = 1 AND (alh.categoria = 'PLATA' OR alh.kilataje BETWEEN 500 AND 999) THEN 'PLATA'
+                                              WHEN c.cod_tipo_prenda = 1 AND (alh.categoria = 'ORO' OR alh.kilataje BETWEEN 8 AND 26) THEN 'ORO'
+                                              WHEN c.cod_tipo_prenda = 1 AND alh.categoria = 'ACERO' THEN 'VARIOS'
                                               WHEN c.cod_tipo_prenda = 1 THEN 'ORO'
                                               ELSE 'VARIOS'
                                           END as categoria_nombre,
@@ -197,12 +218,22 @@ class ColaboradoresController extends Controller
                                           SUM(c.avaluo) as monto_avaluo,
                                           SUM(c.prestamo) as monto_prestamo
                                    FROM `{$db}`.contratos c
-                                   LEFT JOIN `{$db}`.movimientos m ON c.cod_movimiento = m.cod_movimiento
+                                   INNER JOIN `{$db}`.movimientos m ON c.cod_movimiento = m.cod_movimiento
                                    LEFT JOIN `{$db}`.tipo_movimiento tm ON m.cod_tipo_movimiento = tm.cod_tipo_movimiento
-                                   LEFT JOIN `{$db}`.alhajas a ON c.cod_tipo_prenda = 1 AND c.cod_contrato = a.cod_contrato
-                                   LEFT JOIN `{$db}`.prendas p ON a.cod_prenda = p.cod_prenda
-                                   LEFT JOIN `{$db}`.categorias cat ON p.cod_categoria = cat.cod_categoria
-                                   WHERE c.f_contrato BETWEEN ? AND ? AND c.f_cancelacion IS NULL AND c.activo = 1
+                                   LEFT JOIN (
+                                       SELECT a.cod_contrato,
+                                              MAX(a.kilataje) as kilataje,
+                                              MAX(cat.categoria) as categoria
+                                       FROM `{$db}`.alhajas a
+                                       LEFT JOIN `{$db}`.prendas p ON a.cod_prenda = p.cod_prenda
+                                       LEFT JOIN `{$db}`.categorias cat ON p.cod_categoria = cat.cod_categoria
+                                       GROUP BY a.cod_contrato
+                                   ) alh ON c.cod_tipo_prenda = 1 AND alh.cod_contrato = COALESCE(NULLIF(c.cod_seguimiento, 0), c.cod_contrato)
+                                   WHERE c.f_contrato BETWEEN ? AND ?
+                                     AND c.f_cancelacion IS NULL
+                                     AND c.activo = 1
+                                     AND m.f_cancela IS NULL
+                                     AND m.cod_tipo_movimiento = 1
                                    GROUP BY c.cod_usuario, tm.tipo_movimiento, categoria_nombre";
                 $bindsCatMov[] = $fechaInicio;
                 $bindsCatMov[] = $fechaFin;
@@ -218,10 +249,15 @@ class ColaboradoresController extends Controller
                                        SUM(CASE WHEN c.venta > 0 THEN c.prestamo ELSE 0 END) as prestamo_remate_total,
                                        AVG(CASE WHEN c.venta > 0 THEN c.venta / NULLIF(c.prestamo, 0) ELSE NULL END) as ratio_calidad
                                 FROM `{$db}`.contratos c
+                                INNER JOIN `{$db}`.movimientos m ON c.cod_movimiento = m.cod_movimiento
                                 INNER JOIN `{$db}`.usuarios u ON c.cod_usuario = u.cod_usuario
-                                WHERE c.f_contrato BETWEEN ? AND ? AND c.f_cancelacion IS NULL AND c.activo = 1
+                                WHERE c.f_contrato BETWEEN ? AND ?
+                                  AND c.f_cancelacion IS NULL
+                                  AND c.activo = 1
+                                  AND m.f_cancela IS NULL
+                                  AND m.cod_tipo_movimiento = 1
                                 GROUP BY c.cod_usuario, u.nombre
-                                HAVING total_avaluos >= 3";
+                                HAVING total_avaluos >= 1";
                 $bindsVal[] = $fechaInicio;
                 $bindsVal[] = $fechaFin;
             }
@@ -263,48 +299,53 @@ class ColaboradoresController extends Controller
             try {
                 $sId = (int) $sucursal->id_valora_mas;
 
-                // 1. Nómina de la sucursal (Req 85) desde el campo 'sueldo' de colaboradores activos (status = 0)
-                $nominaSucursal = (float) $activeUsers->where('sucursal_id', $sucursal->id)->sum('sueldo');
+                // 1. Nómina y plantilla real de la sucursal (colaboradores activos status = 0 en Intranet, prorrateada al periodo)
+                $sucursalActiveUsers = $activeUsers->where('sucursal_id', $sucursal->id);
+                $empleadosSucursal = $sucursalActiveUsers->count();
+                $nominaSucursal = round((float) $sucursalActiveUsers->sum('sueldo') * $factorPeriodo, 2);
                 $nominaTotal += $nominaSucursal;
 
-                // 2. Movimientos - Todos los tipos y Empleados Operativos (≥ 5 movs)
-                $sucursalMovs = [];
-                $movCountByUser = [];
+                // 2. Movimientos agrupados por cod_usuario (= users.id en Intranet)
+                $sucursalMovsByUid = [];
+                $empNamesByUid = [];
                 $movsQuery = $movsByBranch[$sId] ?? [];
 
                 foreach ($movsQuery as $row) {
-                    $emp = $row->empleado;
-                    $code = (int)$row->cod_tipo_movimiento;
-                    $uid = $row->cod_usuario;
-                    $movCountByUser[$uid] = ($movCountByUser[$uid] ?? 0) + (int)$row->tickets;
+                    $uid = (int) $row->cod_usuario;
+                    $code = (int) $row->cod_tipo_movimiento;
+                    $empNamesByUid[$uid] = $row->empleado;
 
-                    if (!isset($sucursalMovs[$emp])) {
-                        $sucursalMovs[$emp] = [];
+                    if (!isset($sucursalMovsByUid[$uid])) {
+                        $sucursalMovsByUid[$uid] = [];
                     }
-                    if (!isset($sucursalMovs[$emp][$code])) {
-                        $sucursalMovs[$emp][$code] = ['tickets' => 0, 'monto' => 0];
+                    if (!isset($sucursalMovsByUid[$uid][$code])) {
+                        $sucursalMovsByUid[$uid][$code] = ['tickets' => 0, 'monto' => 0];
                     }
-                    $sucursalMovs[$emp][$code]['tickets'] += (int)$row->tickets;
-                    $sucursalMovs[$emp][$code]['monto'] += (float)$row->monto;
+                    $sucursalMovsByUid[$uid][$code]['tickets'] += (int) $row->tickets;
+                    $sucursalMovsByUid[$uid][$code]['monto'] += (float) $row->monto;
+
+                    if ($code === 1) {
+                        $empenosTotalTickets += (int) $row->tickets;
+                    } elseif ($code === 2 || $code === 3) {
+                        $refrendosTotalTickets += (int) $row->tickets;
+                    } elseif ($code === 4) {
+                        $desempenosTotalTickets += (int) $row->tickets;
+                    } elseif ($code !== 5 && $code !== 6) {
+                        $otrosTotalTickets += (int) $row->tickets;
+                    }
                 }
 
-                $empleadosSucursal = count(array_filter($movCountByUser, fn($c) => $c >= 5));
-                if ($empleadosSucursal === 0) {
-                    $empleadosSucursal = $activeUsers->where('sucursal_id', $sucursal->id)->count();
-                }
-
-                if ($sucursalId) {
-                    $numEmpleados = $empleadosSucursal;
-                }
-
-                // 3. Ventas y Utilidad Bruta (Req 86, 87)
-                $ventasArray = [];
+                // 3. Ventas y Utilidad Bruta (Req 86, 87) agrupadas por cod_usuario
+                $ventasByUid = [];
                 $ventaSucursalTotal = 0;
                 $costoSucursalTotal = 0;
                 $ticketsSucursalTotal = 0;
 
                 foreach (($vtasByBranch[$sId] ?? []) as $v) {
-                    $ventasArray[$v->empleado] = $v;
+                    $uid = (int) $v->cod_usuario;
+                    $empNamesByUid[$uid] = $v->empleado;
+                    $ventasByUid[$uid] = $v;
+
                     $ventaTotalMonto += (float) $v->monto;
                     $ventaTotalCosto += (float) $v->costo;
                     $ventaTotalTickets += (int) $v->tickets;
@@ -329,19 +370,32 @@ class ColaboradoresController extends Controller
                     'pct_nomina_utilidad' => round($pctNominaUtilidad, 1)
                 ];
 
-                // 5. Consolidación de Colaboradores (Req 86, 87, 88, 89)
-                $allEmployees = array_unique(array_merge(
-                    array_keys($sucursalMovs), 
-                    array_keys($ventasArray)
+                // 5. Consolidación de Colaboradores (strictly active staff assigned to the filtered branch(es))
+                $allUids = array_unique(array_merge(
+                    array_keys($sucursalMovsByUid),
+                    array_keys($ventasByUid)
                 ));
 
-                foreach ($allEmployees as $emp) {
-                    $vOp = isset($ventasArray[$emp]) ? $ventasArray[$emp] : (object)['tickets' => 0, 'monto' => 0, 'costo' => 0];
-                    
-                    if (!isset($globalRank[$emp])) {
-                        $globalRank[$emp] = [
-                            'empleado' => $emp,
-                            'sucursal' => $sucursal->nombre,
+                foreach ($allUids as $uid) {
+                    $intranetUser = $activeUsersById->get($uid);
+                    // Excluir personal inactivo (bajas), corporativo (OFICINAS) o asignado a otra sucursal fuera del filtro
+                    if (!$intranetUser || !in_array((int) $intranetUser->sucursal_id, $selectedSucursalIds, true)) {
+                        continue;
+                    }
+
+                    $vOp = isset($ventasByUid[$uid]) ? $ventasByUid[$uid] : (object)['tickets' => 0, 'monto' => 0, 'costo' => 0];
+                    $empNombre = preg_replace('/\s+/', ' ', trim("{$intranetUser->nombre} {$intranetUser->primer_apellido} {$intranetUser->segundo_apellido}"));
+                    if (empty($empNombre)) {
+                        $empNombre = $empNamesByUid[$uid] ?? "Colaborador #{$uid}";
+                    }
+                    $realSucNombre = $sucursalNamesById[(int) $intranetUser->sucursal_id] ?? $sucursal->nombre;
+
+                    if (!isset($globalRank[$uid])) {
+                        $globalRank[$uid] = [
+                            'cod_usuario' => $uid,
+                            'empleado' => $empNombre,
+                            'sucursal' => $realSucNombre,
+                            'sueldo_mensual' => (float) $intranetUser->sueldo,
                             'ventas_monto' => 0,
                             'ventas_tickets' => 0,
                             'utilidad_bruta' => 0,
@@ -351,30 +405,20 @@ class ColaboradoresController extends Controller
                         ];
                     }
 
-                    $globalRank[$emp]['ventas_monto'] += (float) $vOp->monto;
-                    $globalRank[$emp]['ventas_tickets'] += (int) $vOp->tickets;
-                    $globalRank[$emp]['utilidad_bruta'] += ((float) $vOp->monto - (float) $vOp->costo);
-                    
-                    if (isset($sucursalMovs[$emp])) {
-                        foreach ($sucursalMovs[$emp] as $code => $data) {
-                            if (!isset($globalRank[$emp]['movimientos'][$code])) {
-                                $globalRank[$emp]['movimientos'][$code] = [
+                    $globalRank[$uid]['ventas_monto'] += (float) $vOp->monto;
+                    $globalRank[$uid]['ventas_tickets'] += (int) $vOp->tickets;
+                    $globalRank[$uid]['utilidad_bruta'] += ((float) $vOp->monto - (float) $vOp->costo);
+
+                    if (isset($sucursalMovsByUid[$uid])) {
+                        foreach ($sucursalMovsByUid[$uid] as $code => $data) {
+                            if (!isset($globalRank[$uid]['movimientos'][$code])) {
+                                $globalRank[$uid]['movimientos'][$code] = [
                                     'tickets' => 0,
                                     'monto' => 0
                                 ];
                             }
-                            $globalRank[$emp]['movimientos'][$code]['tickets'] += $data['tickets'];
-                            $globalRank[$emp]['movimientos'][$code]['monto'] += $data['monto'];
-
-                            if ($code === 1) {
-                                $empenosTotalTickets += $data['tickets'];
-                            } elseif ($code === 2 || $code === 3) {
-                                $refrendosTotalTickets += $data['tickets'];
-                            } elseif ($code === 4) {
-                                $desempenosTotalTickets += $data['tickets'];
-                            } elseif ($code !== 5 && $code !== 6) {
-                                $otrosTotalTickets += $data['tickets'];
-                            }
+                            $globalRank[$uid]['movimientos'][$code]['tickets'] += $data['tickets'];
+                            $globalRank[$uid]['movimientos'][$code]['monto'] += $data['monto'];
                         }
                     }
                 }
@@ -531,20 +575,13 @@ class ColaboradoresController extends Controller
             }
         }
 
-        // Cómputo del total de nómina y colaboradores:
-        // Si es consolidado (todas las sucursales), se toman los colaboradores activos de la Intranet (status = 0)
-        // y su campo 'sueldo' como la nómina total real, eliminando la duplicidad de líderes entre sucursales.
-        if (!$sucursalId) {
-            $nominaTotal = (float) $activeUsers->sum('sueldo');
-            $numEmpleados = $activeUsers->count();
-            if ($numEmpleados === 0) {
-                $numEmpleados = max(1, count($globalRank));
-            }
-        } else {
-            $nominaTotal = $nominaSucursal;
-            if ($numEmpleados === 0) {
-                $numEmpleados = 1;
-            }
+        // Cómputo exacto de nómina y plantilla activa de la(s) sucursal(es) seleccionada(s)
+        $activeUsersInSelection = $activeUsers->whereIn('sucursal_id', $selectedSucursalIds);
+        $numEmpleados = $activeUsersInSelection->count();
+        $nominaTotal = round((float) $activeUsersInSelection->sum('sueldo') * $factorPeriodo, 2);
+
+        if ($numEmpleados === 0) {
+            $numEmpleados = max(1, count($globalRank));
         }
 
         // Fórmulas Finales Globales
@@ -558,8 +595,8 @@ class ColaboradoresController extends Controller
         // Ratio de Rentabilidad (Req 88): Meta 3-4x
         $ratioUBvsCosto = $nominaTotal > 0 ? ($utilidadBrutaGlobal / $nominaTotal) : 0;
 
-        // Totalizador de operaciones individuales por colaborador
-        foreach ($globalRank as $emp => &$row) {
+        // Totalizador de operaciones individuales por colaborador (solo activos de la(s) sucursal(es) filtrada(s))
+        foreach ($globalRank as $uid => &$row) {
             $totTickets = 0;
             $totMonto = 0;
             foreach ($row['movimientos'] as $code => $data) {
@@ -569,31 +606,20 @@ class ColaboradoresController extends Controller
             $row['tickets_totales'] = $totTickets;
             $row['monto_total'] = $totMonto;
 
-            // Sueldo real del colaborador desde la Intranet (campo sueldo en users)
-            $empNorm = preg_replace('/\s+/', ' ', trim($emp));
-            $matchedUser = $activeUsers->first(function($u) use ($empNorm) {
-                $uFull = preg_replace('/\s+/', ' ', trim("{$u->nombre} {$u->primer_apellido} {$u->segundo_apellido}"));
-                return strcasecmp($uFull, $empNorm) === 0 
-                    || str_contains($uFull, $empNorm) 
-                    || str_contains($empNorm, trim("{$u->nombre} {$u->primer_apellido}"));
-            });
+            // Sueldo real del colaborador prorrateado al periodo filtrado
+            $sueldoMensual = (float) ($row['sueldo_mensual'] ?? 0);
+            $costoColaborador = $sueldoMensual > 0
+                ? round($sueldoMensual * $factorPeriodo, 2)
+                : round($costoPromedioEmpleado, 2);
 
-            $costoColaborador = ($matchedUser && (float)$matchedUser->sueldo > 0) 
-                ? (float)$matchedUser->sueldo 
-                : $costoPromedioEmpleado;
-
-            $row['costo_estimado'] = round($costoColaborador, 2);
+            $row['ventas_monto'] = round((float) $row['ventas_monto'], 2);
+            $row['utilidad_bruta'] = round((float) $row['utilidad_bruta'], 2);
+            $row['costo_estimado'] = $costoColaborador;
             $row['ratio_roi'] = $costoColaborador > 0 ? round($row['utilidad_bruta'] / $costoColaborador, 2) : 0;
         }
         unset($row);
 
-        // Cuando se filtra por sucursal, solo considerar colaboradores con al menos 5 movimientos
-        // para no duplicar ni listar líderes, auditores o directivos con registros esporádicos
-        if ($sucursalId) {
-            $globalRank = array_values(array_filter($globalRank, function($row) {
-                return ($row['tickets_totales'] ?? 0) >= 5;
-            }));
-        }
+        $globalRank = array_values($globalRank);
 
         $movimientosTotales = $ventaTotalTickets + $empenosTotalTickets + $refrendosTotalTickets + $desempenosTotalTickets + $otrosTotalTickets;
         $movimientosPromedioEmpleado = $numEmpleados > 0 ? $movimientosTotales / $numEmpleados : 0;
@@ -619,7 +645,7 @@ class ColaboradoresController extends Controller
             return $b['tickets_totales'] <=> $a['tickets_totales'];
         });
 
-        // Gráfico de Barras Triple (Req 89): Venta, Utilidad y Costo por empleado (Top 10)
+        // Gráfico de Barras Triple (Req 89): Venta, Utilidad y Costo real por empleado (Top 10)
         $topEmpleadosChart = array_slice($globalRank, 0, 10);
         $chartBarraTriple = [
             'labels' => array_map(function($e) { 
@@ -628,7 +654,7 @@ class ColaboradoresController extends Controller
             }, $topEmpleadosChart),
             'ventas' => array_map(function($e) { return round($e['ventas_monto'], 2); }, $topEmpleadosChart),
             'utilidad' => array_map(function($e) { return round($e['utilidad_bruta'], 2); }, $topEmpleadosChart),
-            'costo' => array_map(function($e) use ($costoPromedioEmpleado) { return round($costoPromedioEmpleado, 2); }, $topEmpleadosChart),
+            'costo' => array_map(function($e) { return round($e['costo_estimado'], 2); }, $topEmpleadosChart),
         ];
 
         // Ordenar ratios de sucursales por ratio utilidad/nomina descendente (Req 91)
@@ -916,9 +942,9 @@ class ColaboradoresController extends Controller
             'rankingColaboradores' => array_values($globalRank),
             'movimientosList' => $movimientosList,
             'esFiltroSucursal' => !empty($sucursalId),
-            'criterioEmpleados' => !empty($sucursalId) 
-                ? 'Colaboradores Operativos en Sucursal (≥ 5 movimientos)' 
-                : 'Colaboradores Activos en Intranet (sin duplicar líderes)'
+            'criterioEmpleados' => !empty($sucursalId)
+                ? 'Colaboradores Activos asignados a la Sucursal'
+                : 'Colaboradores Activos en Sucursales Seleccionadas'
         ]);
     }
 }

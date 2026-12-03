@@ -487,10 +487,22 @@
                                 <h5 class="fw-bold mb-0">
                                     <i class="bi bi-trophy text-primary me-2"></i>Productividad y Retorno por Colaborador
                                 </h5>
-                                <small class="text-muted">Ventas, margen de utilidad y retorno de inversión laboral individual</small>
+                                <small class="text-muted">Evalúa el esfuerzo comercial individual comparando la utilidad generada en ventas de piso contra el costo de sueldo en el periodo.</small>
                             </div>
                             <div style="max-width: 260px;" class="w-100">
                                 <input type="text" id="filtro-ranking-input" class="form-control form-control-sm rounded-pill px-3" placeholder="🔍 Buscar colaborador...">
+                            </div>
+                        </div>
+                        <div class="px-4 py-2 bg-light border-top border-bottom small text-muted">
+                            <div class="d-flex flex-wrap align-items-center gap-3">
+                                <span><i class="bi bi-info-circle-fill text-primary me-1"></i><strong>¿Cómo leer esta tabla?</strong></span>
+                                <span><strong>Operaciones:</strong> Total de movimientos en caja (empeños, refrendos, desempeños, ventas, etc.).</span>
+                                <span><strong>Utilidad Bruta:</strong> Ventas menos costo/préstamo de la prenda.</span>
+                                <span><strong>Costo Est.:</strong> Sueldo real prorrateado a los días filtrados.</span>
+                                <span><strong>ROI:</strong> Utilidad Bruta ÷ Costo Est. (pesos de ganancia por cada $1 de sueldo).</span>
+                            </div>
+                            <div class="mt-1" style="font-size: 0.78rem;">
+                                <i class="bi bi-lightbulb text-warning me-1"></i>Un <strong>0.00x</strong> con operaciones registradas significa que el colaborador atendió ventanilla (empeños/refrendos/desempeños) sin ventas directas en el periodo filtrado.
                             </div>
                         </div>
                         <div class="card-body p-0">
@@ -500,17 +512,26 @@
                                         <tr>
                                             <th class="ps-4 py-3 text-uppercase text-muted small fw-bold">Colaborador</th>
                                             <th class="py-3 text-uppercase text-muted small fw-bold">Sucursal</th>
-                                            <th class="py-3 text-uppercase text-muted small fw-bold text-center text-primary">Operaciones</th>
-                                            <th class="py-3 text-uppercase text-muted small fw-bold text-end">Ventas ($)</th>
-                                            <th class="py-3 text-uppercase text-muted small fw-bold text-end text-success">Utilidad Bruta</th>
-                                            <th class="py-3 text-uppercase text-muted small fw-bold text-end text-danger">Costo Est.</th>
-                                            <th class="pe-4 py-3 text-uppercase text-muted small fw-bold text-center">Multiplicador ROI</th>
+                                            <th class="py-3 text-uppercase text-muted small fw-bold text-center text-primary" title="Total de movimientos realizados en caja">Operaciones</th>
+                                            <th class="py-3 text-uppercase text-muted small fw-bold text-end" title="Monto total de ventas directas de mercancía">Ventas ($)</th>
+                                            <th class="py-3 text-uppercase text-muted small fw-bold text-end text-success" title="Ventas menos préstamo/costo original de la prenda">Utilidad Bruta</th>
+                                            <th class="py-3 text-uppercase text-muted small fw-bold text-end text-danger" title="Sueldo real prorrateado al periodo seleccionado">Costo Est.</th>
+                                            <th class="pe-4 py-3 text-uppercase text-muted small fw-bold text-center" title="Utilidad Bruta ÷ Costo Est.">Multiplicador ROI</th>
                                         </tr>
                                     </thead>
                                     <tbody id="tabla-ranking-body">
                                         <tr><td colspan="7" class="text-center text-muted py-4">Cargando colaboradores...</td></tr>
                                     </tbody>
                                 </table>
+                            </div>
+                        </div>
+                        <div class="card-footer bg-white border-top py-2 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2 small text-muted">
+                            <span><strong>Referencia ROI:</strong></span>
+                            <div class="d-flex flex-wrap gap-2">
+                                <span class="badge bg-danger rounded-pill">&lt; 1.0x Bajo</span>
+                                <span class="badge bg-warning text-dark rounded-pill">1.0x – 1.49x Cubre sueldo</span>
+                                <span class="badge bg-primary rounded-pill">1.5x – 2.99x Bueno</span>
+                                <span class="badge bg-success rounded-pill">&ge; 3.0x Meta cumplida</span>
                             </div>
                         </div>
                     </div>
@@ -540,28 +561,21 @@
             <div class="modal-body p-4">
                 <!-- Mini KPIs en Modal -->
                 <div class="row g-3 mb-4">
-                    <div class="col-6 col-md-3">
+                    <div class="col-12 col-md-4">
                         <div class="bg-light p-3 rounded-3 text-center border">
                             <small class="text-muted d-block text-uppercase fw-semibold" style="font-size: 0.75rem;">Avalúos Realizados</small>
                             <h4 class="fw-bold text-dark mb-0 mt-1" id="modal-kpi-piezas">0</h4>
                             <small class="text-muted" style="font-size: 0.7rem;">piezas totales</small>
                         </div>
                     </div>
-                    <div class="col-6 col-md-3">
-                        <div class="bg-light p-3 rounded-3 text-center border">
-                            <small class="text-muted d-block text-uppercase fw-semibold" style="font-size: 0.75rem;">Monto Valuado</small>
-                            <h4 class="fw-bold text-primary mb-0 mt-1" id="modal-kpi-avaluo">$ 0.00</h4>
-                            <small class="text-muted" style="font-size: 0.7rem;">valor total asignado</small>
-                        </div>
-                    </div>
-                    <div class="col-6 col-md-3">
+                    <div class="col-12 col-md-4">
                         <div class="bg-light p-3 rounded-3 text-center border">
                             <small class="text-muted d-block text-uppercase fw-semibold" style="font-size: 0.75rem;">Monto Prestado</small>
                             <h4 class="fw-bold text-success mb-0 mt-1" id="modal-kpi-prestamo">$ 0.00</h4>
                             <small class="text-muted" style="font-size: 0.7rem;">dinero otorgado</small>
                         </div>
                     </div>
-                    <div class="col-6 col-md-3">
+                    <div class="col-12 col-md-4">
                         <div class="bg-light p-3 rounded-3 text-center border">
                             <small class="text-muted d-block text-uppercase fw-semibold" style="font-size: 0.75rem;">Operación Principal</small>
                             <h5 class="fw-bold text-info mb-0 mt-1 text-truncate" id="modal-kpi-top-mov">-</h5>
@@ -599,13 +613,12 @@
                                         <th class="ps-3 py-2 text-uppercase text-muted small fw-bold">Tipo de Movimiento</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold text-center">Avalúos (Piezas)</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold text-center" style="min-width: 140px;">% del Total</th>
-                                        <th class="py-2 text-uppercase text-muted small fw-bold text-end">Monto Valuado ($)</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold text-end">Monto Prestado ($)</th>
                                         <th class="pe-3 py-2 text-uppercase text-muted small fw-bold text-end">Promedio / Pieza</th>
                                     </tr>
                                 </thead>
                                 <tbody id="modal-movimientos-tbody">
-                                    <tr><td colspan="6" class="text-center text-muted py-3">Cargando desglose de movimientos...</td></tr>
+                                    <tr><td colspan="5" class="text-center text-muted py-3">Cargando desglose de movimientos...</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -620,13 +633,12 @@
                                         <th class="ps-3 py-2 text-uppercase text-muted small fw-bold">Ramo / Categoría</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold text-center">Avalúos (Piezas)</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold text-center" style="min-width: 140px;">% del Total</th>
-                                        <th class="py-2 text-uppercase text-muted small fw-bold text-end">Monto Valuado ($)</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold text-end">Monto Prestado ($)</th>
                                         <th class="pe-3 py-2 text-uppercase text-muted small fw-bold text-end">Promedio / Pieza</th>
                                     </tr>
                                 </thead>
                                 <tbody id="modal-categorias-tbody">
-                                    <tr><td colspan="6" class="text-center text-muted py-3">Cargando desglose de categorías...</td></tr>
+                                    <tr><td colspan="5" class="text-center text-muted py-3">Cargando desglose de categorías...</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -641,13 +653,12 @@
                                         <th class="ps-3 py-2 text-uppercase text-muted small fw-bold">Tipo Movimiento</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold">Ramo / Categoría</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold text-center">Avalúos</th>
-                                        <th class="py-2 text-uppercase text-muted small fw-bold text-end">Monto Valuado ($)</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold text-end">Monto Prestado ($)</th>
                                         <th class="pe-3 py-2 text-uppercase text-muted small fw-bold text-end">Promedio / Pieza</th>
                                     </tr>
                                 </thead>
                                 <tbody id="modal-cruzado-tbody">
-                                    <tr><td colspan="6" class="text-center text-muted py-3">Cargando detalle...</td></tr>
+                                    <tr><td colspan="5" class="text-center text-muted py-3">Cargando detalle...</td></tr>
                                 </tbody>
                             </table>
                         </div>
@@ -807,6 +818,12 @@
             document.querySelectorAll('.quick-range-btn').forEach(b => b.classList.remove('active'));
             loadDashboardData();
         });
+
+        if (sucursalSelect) {
+            sucursalSelect.addEventListener('change', function() {
+                loadDashboardData();
+            });
+        }
 
         // Search inputs
         const filtroValuadorInput = document.getElementById('filtro-valuador-input');
@@ -1017,7 +1034,14 @@
 
             // 92. Tabla de Calidad de Valuadores con Categorías
             rawValuadoresCalidad = data.valuadoresCalidad || [];
-            renderValuadoresCalidadTable(rawValuadoresCalidad);
+            const valQuery = filtroValuadorInput ? filtroValuadorInput.value.toLowerCase().trim() : '';
+            renderValuadoresCalidadTable(valQuery
+                ? rawValuadoresCalidad.filter(v =>
+                    (v.valuador && v.valuador.toLowerCase().includes(valQuery)) ||
+                    (v.sucursal && v.sucursal.toLowerCase().includes(valQuery))
+                )
+                : rawValuadoresCalidad
+            );
 
             // 93. Tabla de Alertas de Valuadores Fuera de Rango
             rawValuadoresAlerta = data.valuadoresAlerta || [];
@@ -1025,7 +1049,14 @@
 
             // Ranking Integral de Colaboradores
             rawRankingColaboradores = data.rankingColaboradores || [];
-            renderRankingTable(rawRankingColaboradores);
+            const rankQuery = filtroRankingInput ? filtroRankingInput.value.toLowerCase().trim() : '';
+            renderRankingTable(rankQuery
+                ? rawRankingColaboradores.filter(c =>
+                    (c.empleado && c.empleado.toLowerCase().includes(rankQuery)) ||
+                    (c.sucursal && c.sucursal.toLowerCase().includes(rankQuery))
+                )
+                : rawRankingColaboradores
+            );
         }
 
         // Render Cards de Categorías Globales (Estrictamente los 4 Ramos Oficiales)
@@ -1343,7 +1374,7 @@
             document.querySelectorAll('.btn-ver-categorias').forEach(btn => {
                 btn.addEventListener('click', function() {
                     const idx = parseInt(this.dataset.index);
-                    const val = rawValuadoresCalidad[idx];
+                    const val = items[idx];
                     if (val) abrirModalCategorias(val);
                 });
             });
@@ -1528,19 +1559,19 @@
             }
         }
 
-        // 94. Render Tabla ROI Colaborador
-        function renderColaboradoresRoiTable(items) {
-            const tbody = document.getElementById('tabla-colaboradores-roi-body');
+        // 94. Render Tabla Ranking Integral / ROI Colaborador
+        function renderRankingTable(items) {
+            const tbody = document.getElementById('tabla-ranking-body');
             if (!tbody) return;
 
-            if (items.length === 0) {
+            if (!items || items.length === 0) {
                 tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No hay datos disponibles para el período</td></tr>';
                 return;
             }
 
             let html = '';
             items.forEach(c => {
-                const roi = c.roi || 0;
+                const roi = parseFloat(c.ratio_roi ?? c.roi ?? 0);
                 let badgeClass = 'bg-danger text-white';
                 if (roi >= 3.0) badgeClass = 'bg-success text-white';
                 else if (roi >= 1.5) badgeClass = 'bg-primary text-white';
@@ -1549,11 +1580,11 @@
                 html += `
                     <tr>
                         <td class="ps-4 py-3 fw-bold text-dark">
-                            <i class="bi bi-person-badge text-primary me-2"></i>${escapeHtml(c.nombre)}
+                            <i class="bi bi-person-badge text-primary me-2"></i>${escapeHtml(c.empleado || c.nombre || '-')}
                         </td>
-                        <td class="py-3 text-muted">${escapeHtml(c.sucursal)}</td>
-                        <td class="py-3 text-center fw-semibold">${numberFormatter.format(c.total_movimientos || 0)}</td>
-                        <td class="py-3 text-end text-dark">${formatter.format(c.total_generado || 0)}</td>
+                        <td class="py-3 text-muted">${escapeHtml(c.sucursal || '-')}</td>
+                        <td class="py-3 text-center fw-semibold">${numberFormatter.format(c.tickets_totales ?? c.total_movimientos ?? 0)}</td>
+                        <td class="py-3 text-end text-dark">${formatter.format(c.ventas_monto ?? c.total_generado ?? 0)}</td>
                         <td class="py-3 text-end text-success fw-bold">${formatter.format(c.utilidad_bruta || 0)}</td>
                         <td class="py-3 text-end text-danger">${formatter.format(c.costo_estimado || 0)}</td>
                         <td class="pe-4 py-3 text-center">
@@ -1574,7 +1605,6 @@
 
             const modalSubtitulo = document.getElementById('modal-valuador-subtitulo');
             const kpiPiezas = document.getElementById('modal-kpi-piezas');
-            const kpiAvaluo = document.getElementById('modal-kpi-avaluo');
             const kpiPrestamo = document.getElementById('modal-kpi-prestamo');
             const kpiTopMov = document.getElementById('modal-kpi-top-mov');
             const kpiTopCatSub = document.getElementById('modal-kpi-top-cat-sub');
@@ -1582,10 +1612,10 @@
             const tbodyCategorias = document.getElementById('modal-categorias-tbody');
             const tbodyCruzado = document.getElementById('modal-cruzado-tbody');
 
+            const totalPrestadoVal = parseFloat(valuador.total_prestado || 0);
             modalSubtitulo.innerText = `Valuador: ${valuador.valuador} | Sucursal: ${valuador.sucursal}`;
             kpiPiezas.innerText = numberFormatter.format(valuador.total_avaluos || 0);
-            kpiAvaluo.innerText = formatter.format(valuador.total_avaluado || 0);
-            kpiPrestamo.innerText = formatter.format(valuador.total_prestado || 0);
+            kpiPrestamo.innerText = formatter.format(totalPrestadoVal);
 
             const movs = valuador.tipos_movimiento || [];
             const cats = valuador.categorias || [];
@@ -1601,11 +1631,14 @@
             // 1. Tabla Tipos de Movimiento
             if (tbodyMovimientos) {
                 if (movs.length === 0) {
-                    tbodyMovimientos.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No hay desglose de movimientos registrado</td></tr>';
+                    tbodyMovimientos.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No hay desglose de movimientos registrado</td></tr>';
                 } else {
                     let htmlMov = '';
                     movs.forEach(m => {
-                        const pctMonto = m.pct_monto || 0;
+                        const cant = parseFloat(m.cantidad || 0);
+                        const prest = parseFloat(m.monto_prestamo || 0);
+                        const pctMonto = totalPrestadoVal > 0 ? Number(((prest / totalPrestadoVal) * 100).toFixed(1)) : (m.pct_monto || 0);
+                        const promPrest = cant > 0 ? (prest / cant) : 0;
                         let badgeClass = 'bg-primary-subtle text-primary border border-primary-subtle';
                         let icon = 'bi-file-earmark-plus';
                         let barColor = 'bg-primary';
@@ -1631,7 +1664,7 @@
                                         <i class="bi ${icon} me-1"></i>${escapeHtml(m.tipo_movimiento)}
                                     </span>
                                 </td>
-                                <td class="py-2 text-center fw-semibold fs-6">${numberFormatter.format(m.cantidad || 0)}</td>
+                                <td class="py-2 text-center fw-semibold fs-6">${numberFormatter.format(cant)}</td>
                                 <td class="py-2 text-center">
                                     <div class="d-flex align-items-center justify-content-center gap-2">
                                         <div class="progress flex-grow-1" style="height: 6px;">
@@ -1640,9 +1673,8 @@
                                         <span class="small fw-semibold text-muted" style="width: 45px; text-align: right;">${pctMonto}%</span>
                                     </div>
                                 </td>
-                                <td class="py-2 text-end fw-bold text-dark">${formatter.format(m.monto_avaluo || 0)}</td>
-                                <td class="py-2 text-end text-success fw-semibold">${formatter.format(m.monto_prestamo || 0)}</td>
-                                <td class="pe-3 py-2 text-end text-muted">${formatter.format(m.promedio_avaluo || 0)}</td>
+                                <td class="py-2 text-end text-success fw-semibold">${formatter.format(prest)}</td>
+                                <td class="pe-3 py-2 text-end text-muted">${formatter.format(promPrest)}</td>
                             </tr>
                         `;
                     });
@@ -1653,11 +1685,14 @@
             // 2. Tabla Categorías / Ramos
             if (tbodyCategorias) {
                 if (cats.length === 0) {
-                    tbodyCategorias.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No hay desglose por categorías disponible para este valuador</td></tr>';
+                    tbodyCategorias.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No hay desglose por categorías disponible para este valuador</td></tr>';
                 } else {
                     let htmlCat = '';
                     cats.forEach(c => {
-                        const pctMonto = c.pct_monto || 0;
+                        const cant = parseFloat(c.cantidad || 0);
+                        const prest = parseFloat(c.monto_prestamo || 0);
+                        const pctMonto = totalPrestadoVal > 0 ? Number(((prest / totalPrestadoVal) * 100).toFixed(1)) : (c.pct_monto || 0);
+                        const promPrest = cant > 0 ? (prest / cant) : 0;
                         let icon = 'bi-tag-fill text-muted';
                         let barColor = 'bg-primary';
                         if (c.categoria === 'ORO') { icon = 'bi-gem text-warning'; barColor = 'bg-warning'; }
@@ -1670,7 +1705,7 @@
                                 <td class="ps-3 py-2 fw-bold text-dark">
                                     <i class="bi ${icon} me-2"></i>${escapeHtml(c.categoria)}
                                 </td>
-                                <td class="py-2 text-center fw-semibold fs-6">${numberFormatter.format(c.cantidad || 0)}</td>
+                                <td class="py-2 text-center fw-semibold fs-6">${numberFormatter.format(cant)}</td>
                                 <td class="py-2 text-center">
                                     <div class="d-flex align-items-center justify-content-center gap-2">
                                         <div class="progress flex-grow-1" style="height: 6px;">
@@ -1679,9 +1714,8 @@
                                         <span class="small fw-semibold text-muted" style="width: 45px; text-align: right;">${pctMonto}%</span>
                                     </div>
                                 </td>
-                                <td class="py-2 text-end fw-bold text-dark">${formatter.format(c.monto_avaluo || 0)}</td>
-                                <td class="py-2 text-end text-success fw-semibold">${formatter.format(c.monto_prestamo || 0)}</td>
-                                <td class="pe-3 py-2 text-end text-muted">${formatter.format(c.promedio_avaluo || 0)}</td>
+                                <td class="py-2 text-end text-success fw-semibold">${formatter.format(prest)}</td>
+                                <td class="pe-3 py-2 text-end text-muted">${formatter.format(promPrest)}</td>
                             </tr>
                         `;
                     });
@@ -1692,10 +1726,13 @@
             // 3. Tabla Detalle Cruzado (Movimiento + Ramo)
             if (tbodyCruzado) {
                 if (cruzado.length === 0) {
-                    tbodyCruzado.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-3">No hay desglose cruzado disponible</td></tr>';
+                    tbodyCruzado.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-3">No hay desglose cruzado disponible</td></tr>';
                 } else {
                     let htmlCruzado = '';
                     cruzado.forEach(cr => {
+                        const cant = parseFloat(cr.cantidad || 0);
+                        const prest = parseFloat(cr.monto_prestamo || 0);
+                        const promPrest = cant > 0 ? (prest / cant) : 0;
                         let catChip = 'cat-chip';
                         let catIcon = 'bi-tag';
                         if (cr.categoria === 'ORO') { catChip += ' chip-oro'; catIcon = 'bi-gem text-warning'; }
@@ -1719,10 +1756,9 @@
                                         <i class="bi ${catIcon} me-1"></i>${escapeHtml(cr.categoria)}
                                     </span>
                                 </td>
-                                <td class="py-2 text-center fw-semibold">${numberFormatter.format(cr.cantidad || 0)}</td>
-                                <td class="py-2 text-end fw-bold text-dark">${formatter.format(cr.monto_avaluo || 0)}</td>
-                                <td class="py-2 text-end text-success fw-semibold">${formatter.format(cr.monto_prestamo || 0)}</td>
-                                <td class="pe-3 py-2 text-end text-muted">${formatter.format(cr.promedio_avaluo || 0)}</td>
+                                <td class="py-2 text-center fw-semibold">${numberFormatter.format(cant)}</td>
+                                <td class="py-2 text-end text-success fw-semibold">${formatter.format(prest)}</td>
+                                <td class="pe-3 py-2 text-end text-muted">${formatter.format(promPrest)}</td>
                             </tr>
                         `;
                     });
@@ -1737,7 +1773,7 @@
                 tabInstance.show();
             }
 
-            const modalInstance = new bootstrap.Modal(modalEl);
+            const modalInstance = bootstrap.Modal.getOrCreateInstance(modalEl);
             modalInstance.show();
         }
 

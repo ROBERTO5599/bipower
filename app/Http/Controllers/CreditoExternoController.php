@@ -6,6 +6,7 @@ use Illuminate\Http\Request;
 use App\Models\CreditoExterno;
 use App\Models\Sucursal;
 use App\Models\RazonSocial;
+use App\Services\PowerBIPermissionService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -48,13 +49,25 @@ class CreditoExternoController extends Controller
         // Zonas / Razones Sociales de referencia
         $zonas = RazonSocial::whereIn('id', [1, 4, 6, 7])->orderBy('nombre', 'asc')->get();
 
-        // Sucursales activas para selector
-        $sucursales = Sucursal::with('razonSocial')
-            ->whereNotNull('id_valora_mas')
-            ->where('id_valora_mas', '!=', 5)
-            ->where('nombre', 'not like', '%OFICINA%')
-            ->orderBy('nombre', 'asc')
-            ->get();
+        // Sucursales activas para selector (respetando permisos Power BI)
+        $user = Auth::user();
+        $isSuperAdmin = $user && $user->getPbiRoleType() === 'super_admin';
+        if ($isSuperAdmin) {
+            $sucursales = Sucursal::with('razonSocial')
+                ->whereNotNull('id_valora_mas')
+                ->where('id_valora_mas', '!=', 5)
+                ->where('nombre', 'not like', '%OFICINA%')
+                ->orderBy('nombre', 'asc')
+                ->get();
+        } else {
+            $permittedIds = PowerBIPermissionService::getPermittedSucursales()->pluck('id')->toArray();
+            $sucursales = Sucursal::with('razonSocial')
+                ->whereIn('id', $permittedIds)
+                ->where('id_valora_mas', '!=', 5)
+                ->where('nombre', 'not like', '%OFICINA%')
+                ->orderBy('nombre', 'asc')
+                ->get();
+        }
 
         $plazos = [
             'Semanal',
@@ -89,6 +102,10 @@ class CreditoExternoController extends Controller
 
         $user = Auth::user();
         $isSoloUsuario = method_exists($user, 'hasPermission') && $user->hasPermission(84) && !$user->hasPermission(85) && !$user->is_admin && !$user->hasPowerBiRole(21);
+        $isSuperAdmin = $user && $user->getPbiRoleType() === 'super_admin';
+        $permittedSucursalIds = $isSuperAdmin
+            ? null
+            : PowerBIPermissionService::getPermittedSucursales()->pluck('id')->map(fn($id) => (int) $id)->toArray();
 
         // Filtro Fechas
         $rawInicio = $request->input('fecha_inicio');
@@ -100,6 +117,9 @@ class CreditoExternoController extends Controller
         $globalQuery = CreditoExterno::query();
         if ($isSoloUsuario) {
             $globalQuery->where('user_id', $user->id);
+        }
+        if ($permittedSucursalIds !== null) {
+            $globalQuery->whereIn('creditos_externos.sucursal_id', !empty($permittedSucursalIds) ? $permittedSucursalIds : [-1]);
         }
 
         // Totales históricos acumulados de referencia (sin fechas)
@@ -202,6 +222,9 @@ class CreditoExternoController extends Controller
         $query = CreditoExterno::with(['sucursal.razonSocial', 'user']);
         if ($isSoloUsuario) {
             $query->where('user_id', $user->id);
+        }
+        if ($permittedSucursalIds !== null) {
+            $query->whereIn('creditos_externos.sucursal_id', !empty($permittedSucursalIds) ? $permittedSucursalIds : [-1]);
         }
 
         // Filtro Fechas

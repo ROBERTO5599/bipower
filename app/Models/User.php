@@ -65,27 +65,75 @@ class User extends Authenticatable
     }
 
     /**
+     * Sucursales específicamente asignadas al usuario para Power BI (tabla sucursales_user_powerbi).
+     * Usado por perfiles Líder PowerBi, Auditor PowerBi o personalizados.
+     */
+    public function sucursalesPowerBi()
+    {
+        return $this->belongsToMany(Sucursal::class, 'sucursales_user_powerbi', 'user_id', 'sucursal_id')
+            ->withTimestamps();
+    }
+
+    /**
+     * Obtiene los id_valora_mas asignados explícitamente en sucursales_user_powerbi.
+     */
+    protected function getCustomPowerBiSucursalIds(): array
+    {
+        static $hasPivotTable = null;
+        if ($hasPivotTable === null) {
+            try {
+                $hasPivotTable = \Illuminate\Support\Facades\Schema::hasTable('sucursales_user_powerbi');
+            } catch (\Throwable $e) {
+                $hasPivotTable = false;
+            }
+        }
+
+        if (!$hasPivotTable) {
+            return [];
+        }
+
+        if ($this->relationLoaded('sucursalesPowerBi')) {
+            return $this->sucursalesPowerBi
+                ->whereNotNull('id_valora_mas')
+                ->pluck('id_valora_mas')
+                ->unique()
+                ->values()
+                ->toArray();
+        }
+
+        return $this->sucursalesPowerBi()
+            ->whereNotNull('sucursals.id_valora_mas')
+            ->pluck('sucursals.id_valora_mas')
+            ->unique()
+            ->values()
+            ->toArray();
+    }
+
+    /**
      * Verifica si el usuario tiene permiso para un módulo de Power BI específico.
      * Los Super Administradores (rol 77 o PBI Super Administrador) tienen acceso total.
      */
     public function hasPowerBiRole($roleId)
     {
-        $userRoles = $this->relationLoaded('roles') ? $this->roles : $this->roles()->get();
-        $roleNames = $userRoles->pluck('nombre')->toArray();
+        $roleType = $this->getPbiRoleType();
 
         // 1. Super Administrador (77 o is_admin): Acceso total
-        if (
-            $this->is_admin ||
-            in_array('PBI Super Administrador', $roleNames) ||
-            in_array('Super Administrador', $roleNames) ||
-            $userRoles->contains('id', 77)
-        ) {
+        if ($roleType === 'super_admin') {
             return true;
         }
 
-        // 2. Inicio (Rol 1): Acceso automático para roles normales (Gerente 79, Regional 78, etc.) o con módulos
-        if ((int) $roleId === 1 && !is_null($this->getPbiRoleType())) {
-            return true;
+        // 2. Inicio (Rol 1):
+        //    - Regional/Gerente sin módulos personalizados: acceso automático a Inicio.
+        //    - Líder/Auditor/modulo_user: solo si tiene asignado explícitamente el Rol 1 en roles_user_powerbi
+        //      (o si no tiene ningún módulo asignado aún, para evitar bucle de redirección).
+        if ((int) $roleId === 1 && !is_null($roleType)) {
+            $hasCustomModules = $this->relationLoaded('rolesPowerBi')
+                ? $this->rolesPowerBi->isNotEmpty()
+                : $this->rolesPowerBi()->exists();
+
+            if (!$hasCustomModules) {
+                return true;
+            }
         }
 
         // 2.1 Crédito Externo (Atrato) (Rol 21): Acceso por permiso 84 o 85
@@ -98,7 +146,7 @@ class User extends Authenticatable
             return true;
         }
 
-        // 3. Módulos adicionales (2 al 22): Se consultan desde los nuevos roles Power BI (roles_user_powerbi)
+        // 3. Módulos asignados en roles_user_powerbi (1 al 22)
         if ($this->relationLoaded('rolesPowerBi')) {
             return $this->rolesPowerBi->contains('id', $roleId);
         }
@@ -177,39 +225,58 @@ class User extends Authenticatable
 
     /**
      * Determinar el tipo de rol de Power BI para el usuario.
-     * @return string|null 'super_admin' | 'regional' | 'gerente' | 'modulo_user' | null
+     * @return string|null 'super_admin' | 'regional' | 'gerente' | 'lider' | 'auditor' | 'modulo_user' | null
      */
     public function getPbiRoleType()
     {
         $userRoles = $this->relationLoaded('roles') ? $this->roles : $this->roles()->get();
-        $roleNames = $userRoles->pluck('nombre')->toArray();
+        $roleNames = $userRoles->pluck('nombre')->map(fn($n) => mb_strtolower(trim((string) $n)))->toArray();
 
         if (
             $this->is_admin ||
-            in_array('PBI Super Administrador', $roleNames) ||
-            in_array('Super Administrador', $roleNames) ||
+            in_array('pbi super administrador', $roleNames) ||
+            in_array('super administrador', $roleNames) ||
+            in_array('super administrador powerbi', $roleNames) ||
             $userRoles->contains('id', 77)
         ) {
             return 'super_admin';
         }
 
         if (
-            in_array('PBI Regional', $roleNames) ||
-            in_array('Regional', $roleNames) ||
+            in_array('pbi regional', $roleNames) ||
+            in_array('regional', $roleNames) ||
+            in_array('regional powerbi', $roleNames) ||
             $userRoles->contains('id', 78)
         ) {
             return 'regional';
         }
 
         if (
-            in_array('PBI Gerente', $roleNames) ||
-            in_array('Gerente', $roleNames) ||
+            in_array('pbi gerente', $roleNames) ||
+            in_array('gerente', $roleNames) ||
+            in_array('gerente powerbi', $roleNames) ||
             $userRoles->contains('id', 79)
         ) {
             return 'gerente';
         }
 
-        // Si tiene asignado algún rol en la tabla roles_user_powerbi
+        if (
+            in_array('líder powerbi', $roleNames) ||
+            in_array('lider powerbi', $roleNames) ||
+            in_array('pbi líder', $roleNames) ||
+            in_array('pbi lider', $roleNames)
+        ) {
+            return 'lider';
+        }
+
+        if (
+            in_array('auditor powerbi', $roleNames) ||
+            in_array('pbi auditor', $roleNames)
+        ) {
+            return 'auditor';
+        }
+
+        // Si tiene asignado algún módulo en la tabla roles_user_powerbi
         $hasPbiRoles = $this->relationLoaded('rolesPowerBi')
             ? $this->rolesPowerBi->isNotEmpty()
             : $this->rolesPowerBi()->exists();
@@ -223,7 +290,13 @@ class User extends Authenticatable
     }
 
     /**
-     * Obtener los id_valora_mas de las sucursales permitidas para Power BI.
+     * Obtener los id_valora_mas de las sucursales permitidas para Power BI según perfil:
+     * - super_admin: todas las sucursales (opcionalmente filtradas por regional).
+     * - regional: su zona asignada (sucursals.regional_user_id), o personalizadas si tiene en sucursales_user_powerbi.
+     * - gerente: únicamente su sucursal asignada (users.sucursal_id).
+     * - lider / auditor: estrictamente las sucursales seleccionadas en sucursales_user_powerbi.
+     * - modulo_user: sucursales_user_powerbi si tiene asignadas; de lo contrario, su sucursal asignada.
+     *
      * @param int|string|null $regionalUserIdFilter
      * @return array
      */
@@ -239,7 +312,12 @@ class User extends Authenticatable
             return $query->pluck('id_valora_mas')->toArray();
         }
 
+        $customIds = $this->getCustomPowerBiSucursalIds();
+
         if ($roleType === 'regional') {
+            if (!empty($customIds)) {
+                return $customIds;
+            }
             return $this->sucursalesRegionales()
                 ->whereNotNull('id_valora_mas')
                 ->pluck('id_valora_mas')
@@ -250,17 +328,21 @@ class User extends Authenticatable
             if ($this->sucursal && !is_null($this->sucursal->id_valora_mas)) {
                 return [$this->sucursal->id_valora_mas];
             }
+            return !empty($customIds) ? $customIds : [];
+        }
+
+        if ($roleType === 'lider' || $roleType === 'auditor') {
+            return $customIds;
         }
 
         if ($roleType === 'modulo_user') {
+            if (!empty($customIds)) {
+                return $customIds;
+            }
             if ($this->sucursal && !is_null($this->sucursal->id_valora_mas)) {
                 return [$this->sucursal->id_valora_mas];
             }
-            $query = Sucursal::whereNotNull('id_valora_mas');
-            if (!empty($regionalUserIdFilter)) {
-                $query->where('regional_user_id', $regionalUserIdFilter);
-            }
-            return $query->pluck('id_valora_mas')->toArray();
+            return [];
         }
 
         // Sin rol asignado: Arreglo vacío (acceso denegado / 0 sucursales)

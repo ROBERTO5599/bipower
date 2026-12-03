@@ -9,6 +9,7 @@ use App\Models\PromocionMonedero;
 use App\Models\StockTarjeta;
 use App\Models\TipoAccion;
 use App\Models\Sucursal;
+use App\Services\PowerBIPermissionService;
 use Carbon\Carbon;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\DB;
@@ -52,11 +53,21 @@ class TarjetasLealtadController extends Controller
         $fechaInicio = now()->startOfMonth()->toDateString();
         $fechaFin = now()->toDateString();
 
-        $sucursales = Sucursal::whereNotNull('id_valora_mas')
-            ->where('id_valora_mas', '!=', 5)
-            ->where('nombre', 'not like', '%OFICINA%')
-            ->orderBy('nombre', 'asc')
-            ->get();
+        $user = Auth::user();
+        $isSuperAdmin = $user && $user->getPbiRoleType() === 'super_admin';
+
+        if ($isSuperAdmin) {
+            $sucursales = Sucursal::whereNotNull('id_valora_mas')
+                ->where('id_valora_mas', '!=', 5)
+                ->where('nombre', 'not like', '%OFICINA%')
+                ->orderBy('nombre', 'asc')
+                ->get();
+        } else {
+            $sucursales = PowerBIPermissionService::getPermittedSucursales()
+                ->filter(fn($s) => (int) $s->id_valora_mas !== 5 && !str_contains(strtoupper((string) $s->nombre), 'OFICINA'))
+                ->sortBy('nombre')
+                ->values();
+        }
 
         return view('tarjetas-lealtad.index', compact('fechaInicio', 'fechaFin', 'sucursales'));
     }
@@ -76,39 +87,64 @@ class TarjetasLealtadController extends Controller
             $fechaFin = (strlen($rawFin) <= 10 ? $rawFin . ' 23:59:59' : $rawFin);
 
             $sucursalId = $request->input('sucursal_id');
+            $user = Auth::user();
+            $isSuperAdmin = $user && $user->getPbiRoleType() === 'super_admin';
+            $permittedDbIds = $isSuperAdmin
+                ? null
+                : PowerBIPermissionService::getPermittedSucursales()->pluck('id')->map(fn($id) => (int) $id)->toArray();
 
-            // 1. Consulta base de movimientos activos en el periodo
+            // Determinar arreglo de IDs de sucursales efectivos a consultar (null = todas para super_admin)
+            $effectiveSucursalIds = null;
+            if (!empty($sucursalId)) {
+                $reqSucId = (int) $sucursalId;
+                if ($permittedDbIds !== null) {
+                    $effectiveSucursalIds = in_array($reqSucId, $permittedDbIds, true) ? [$reqSucId] : [-1];
+                } else {
+                    $effectiveSucursalIds = [$reqSucId];
+                }
+            } elseif ($permittedDbIds !== null) {
+                $effectiveSucursalIds = !empty($permittedDbIds) ? $permittedDbIds : [-1];
+            }
+
+            // 1. Consulta base de movimientos en el periodo (sin excluir status='Inactivo' para que los contra-asientos CANCEL- cuadren 100% con Intranet)
             $queryPeriodo = MovimientoTarjeta::query()
-                ->where('status', 'Activo')
                 ->whereBetween('created_at', [$fechaInicio, $fechaFin]);
 
-            if (!empty($sucursalId)) {
-                $queryPeriodo->where('sucursal_id', $sucursalId);
+            if ($effectiveSucursalIds !== null) {
+                $queryPeriodo->whereIn('sucursal_id', $effectiveSucursalIds);
             }
 
             $movimientosPeriodo = $queryPeriodo->get();
 
-            // Puntos acumulados en el periodo (positivos, excluyendo canjes)
-            $puntosAcumuladosPeriodo = (float) $movimientosPeriodo
-                ->where('tipo_accion_id', '!=', 12)
-                ->where('puntos_generados', '>', 0)
-                ->sum('puntos_generados');
+            // Helper para detectar movimientos cancelados / anulaciones
+            $esCancelacion = function ($m) {
+                $cod = strtoupper((string) ($m->codigo_movimiento ?? ''));
+                return str_starts_with($cod, 'CANCEL') || ($m->status && strtolower($m->status) !== 'activo');
+            };
 
-            // Canjes en el periodo (tipo_accion_id = 12 o puntos negativos)
-            $movsCanjePeriodo = $movimientosPeriodo->filter(function ($m) {
-                return $m->tipo_accion_id == 12 || $m->puntos_generados < 0;
+            // Puntos acumulados netos en el periodo (excluyendo canjes tipo_accion_id = 12; las anulaciones negativas compensan el movimiento cancelado)
+            $puntosAcumuladosPeriodo = max(0, round((float) $movimientosPeriodo
+                ->where('tipo_accion_id', '!=', 12)
+                ->sum('puntos_generados'), 2));
+
+            // Canjes válidos en el periodo (tipo_accion_id = 12, negativos y no cancelados)
+            $movsCanjePeriodo = $movimientosPeriodo->filter(function ($m) use ($esCancelacion) {
+                return $m->tipo_accion_id == 12 && (float) $m->puntos_generados < 0 && !$esCancelacion($m);
             });
 
-            $puntosCanjeadosPeriodo = abs((float) $movsCanjePeriodo->sum('puntos_generados'));
+            // Puntos canjeados netos en el periodo (todos los tipo_accion_id = 12 se netean con sus anulaciones)
+            $puntosCanjeadosPeriodo = max(0, round(-(float) $movimientosPeriodo
+                ->where('tipo_accion_id', 12)
+                ->sum('puntos_generados'), 2));
             $totalCanjesPeriodo = $movsCanjePeriodo->count();
 
             $pesosAcumuladosPeriodo = round($puntosAcumuladosPeriodo / self::PUNTOS_POR_PESO, 2);
             $pesosCanjeadosPeriodo = round($puntosCanjeadosPeriodo / self::PUNTOS_POR_PESO, 2);
 
-            // 2. Saldo activo histórico global
-            $querySaldo = MovimientoTarjeta::query()->where('status', 'Activo');
-            if (!empty($sucursalId)) {
-                $querySaldo->where('sucursal_id', $sucursalId);
+            // 2. Saldo activo histórico global (misma fórmula que Intranet: SUM(puntos_generados) incluyendo contra-asientos)
+            $querySaldo = MovimientoTarjeta::query();
+            if ($effectiveSucursalIds !== null) {
+                $querySaldo->whereIn('sucursal_id', $effectiveSucursalIds);
             }
             $saldoActivoPuntos = (float) $querySaldo->sum('puntos_generados');
             $saldoActivoPuntos = max(0, round($saldoActivoPuntos, 2));
@@ -122,21 +158,23 @@ class TarjetasLealtadController extends Controller
 
             $campanasEnRango = PromocionMonedero::where(function ($q) use ($fechaInicio, $fechaFin) {
                 $q->whereBetween('fecha_inicio', [$fechaInicio, $fechaFin])
-                  ->orWhereBetween('fecha_vencimiento', [$fechaInicio, $fechaFin])
-                  ->orWhere(function ($sub) use ($fechaInicio, $fechaFin) {
-                      $sub->where('fecha_inicio', '<=', $fechaInicio)
-                          ->where('fecha_vencimiento', '>=', $fechaFin);
-                  });
+                    ->orWhereBetween('fecha_vencimiento', [$fechaInicio, $fechaFin])
+                    ->orWhere(function ($sub) use ($fechaInicio, $fechaFin) {
+                        $sub->where('fecha_inicio', '<=', $fechaInicio)
+                            ->where('fecha_vencimiento', '>=', $fechaFin);
+                    });
             })->get();
 
             $campanasTotalRango = $campanasEnRango->count();
 
             $campanasList = [];
             foreach ($campanasEnRango as $camp) {
-                $ptsGenCamp = (float) MovimientoTarjeta::where('promocion_id', $camp->id)
-                    ->where('status', 'Activo')
-                    ->whereBetween('created_at', [$fechaInicio, $fechaFin])
-                    ->sum('puntos_generados');
+                $campMovQuery = MovimientoTarjeta::where('promocion_id', $camp->id)
+                    ->whereBetween('created_at', [$fechaInicio, $fechaFin]);
+                if ($effectiveSucursalIds !== null) {
+                    $campMovQuery->whereIn('sucursal_id', $effectiveSucursalIds);
+                }
+                $ptsGenCamp = (float) $campMovQuery->sum('puntos_generados');
 
                 $campanasList[] = [
                     'id' => $camp->id,
@@ -151,8 +189,13 @@ class TarjetasLealtadController extends Controller
                 ];
             }
 
-            // 4. Clientes totales
-            $totalClientesRegistrados = ClienteTarjeta::count();
+            // 4. Clientes totales (respetando permisos y filtro de sucursal)
+            $clientesTotalQuery = DB::table('clientes_tarjeta as c')
+                ->leftJoin('stocktarjetas as st', 'st.id', '=', 'c.tarjeta_id');
+            if ($effectiveSucursalIds !== null) {
+                $clientesTotalQuery->whereIn('st.id_sucursal', $effectiveSucursalIds);
+            }
+            $totalClientesRegistrados = $clientesTotalQuery->count();
 
             // 5. Desglose de Canjes por Operación
             $tiposAccionMap = TipoAccion::pluck('nombre', 'id')->toArray();
@@ -189,8 +232,8 @@ class TarjetasLealtadController extends Controller
             usort($canjesPorOperacion, fn($a, $b) => $b['puntos_canjeados'] <=> $a['puntos_canjeados']);
 
             foreach ($canjesPorOperacion as &$op) {
-                $op['porcentaje'] = $puntosCanjeadosPeriodo > 0 
-                    ? round(($op['puntos_canjeados'] / $puntosCanjeadosPeriodo) * 100, 1) 
+                $op['porcentaje'] = $puntosCanjeadosPeriodo > 0
+                    ? round(($op['puntos_canjeados'] / $puntosCanjeadosPeriodo) * 100, 1)
                     : 0.0;
             }
             unset($op);
@@ -209,8 +252,8 @@ class TarjetasLealtadController extends Controller
                 $dStr = $curDate->toDateString();
                 $dayMovs = $movsGroupedDay->get($dStr, collect());
 
-                $ptsGanados = (float) $dayMovs->where('tipo_accion_id', '!=', 12)->where('puntos_generados', '>', 0)->sum('puntos_generados');
-                $ptsCanje = abs((float) $dayMovs->filter(fn($m) => $m->tipo_accion_id == 12 || $m->puntos_generados < 0)->sum('puntos_generados'));
+                $ptsGanados = max(0, (float) $dayMovs->where('tipo_accion_id', '!=', 12)->sum('puntos_generados'));
+                $ptsCanje = max(0, -(float) $dayMovs->where('tipo_accion_id', 12)->sum('puntos_generados'));
 
                 $diaIng = $curDate->format('D');
                 $evolucionDiaria[] = [
@@ -237,19 +280,19 @@ class TarjetasLealtadController extends Controller
                     'c.telefono',
                     'c.correo',
                     'st.codigo_tarjeta',
+                    'st.id_sucursal',
                     's.nombre as sucursal_nombre'
                 )
                 ->get();
 
-            // Agrupar movimientos históricos por cliente
+            // Agrupar movimientos históricos por cliente (misma fórmula neta que Intranet: sin omitir status='Inactivo' para que contra-asientos CANCEL- cuadren al centavo)
             $movsHistPorCliente = DB::table('movimientos_tarjeta')
-                ->where('status', 'Activo')
                 ->select(
                     'cliente_tarjeta_id',
-                    DB::raw("SUM(CASE WHEN tipo_accion_id != 12 AND puntos_generados > 0 THEN puntos_generados ELSE 0 END) as total_acumulados"),
-                    DB::raw("SUM(CASE WHEN tipo_accion_id = 12 OR puntos_generados < 0 THEN ABS(puntos_generados) ELSE 0 END) as total_canjeados"),
+                    DB::raw("GREATEST(0, SUM(CASE WHEN tipo_accion_id != 12 THEN puntos_generados ELSE 0 END)) as total_acumulados"),
+                    DB::raw("GREATEST(0, -SUM(CASE WHEN tipo_accion_id = 12 THEN puntos_generados ELSE 0 END)) as total_canjeados"),
                     DB::raw("SUM(puntos_generados) as saldo_activo"),
-                    DB::raw("MAX(CASE WHEN tipo_accion_id = 12 OR puntos_generados < 0 THEN created_at ELSE NULL END) as ultimo_canje")
+                    DB::raw("MAX(CASE WHEN tipo_accion_id = 12 AND puntos_generados < 0 AND status = 'Activo' AND COALESCE(codigo_movimiento, '') NOT LIKE 'CANCEL%' THEN created_at ELSE NULL END) as ultimo_canje")
                 )
                 ->groupBy('cliente_tarjeta_id')
                 ->get()
@@ -265,27 +308,30 @@ class TarjetasLealtadController extends Controller
                 $mHist = $movsHistPorCliente->get($c->id);
 
                 $nombreCompleto = trim("{$c->nombre} {$c->primer_apellido} {$c->segundo_apellido}");
-                $puntosAcumulados = $mHist ? round((float)$mHist->total_acumulados, 2) : 0.0;
-                $puntosCanjeados = $mHist ? round((float)$mHist->total_canjeados, 2) : 0.0;
-                $saldoPuntos = $mHist ? max(0, round((float)$mHist->saldo_activo, 2)) : 0.0;
+                $puntosAcumulados = $mHist ? round((float) $mHist->total_acumulados, 2) : 0.0;
+                $puntosCanjeados = $mHist ? round((float) $mHist->total_canjeados, 2) : 0.0;
+                $saldoPuntos = $mHist ? max(0, round((float) $mHist->saldo_activo, 2)) : 0.0;
                 $saldoPesos = round($saldoPuntos / self::PUNTOS_POR_PESO, 2);
                 $hasCanje = $mHist && !empty($mHist->ultimo_canje);
                 $ultimaFechaCanje = $hasCanje ? Carbon::parse($mHist->ultimo_canje)->format('d/m/Y') : '-';
 
-                $clientesList[] = [
-                    'id' => $c->id,
-                    'nombre' => $nombreCompleto ?: 'Cliente sin nombre',
-                    'telefono' => $c->telefono ?: '-',
-                    'correo' => $c->correo ?: '-',
-                    'codigo_tarjeta' => $c->codigo_tarjeta ?: 'S/T',
-                    'sucursal_registro' => $c->sucursal_nombre ?: 'Matriz',
-                    'puntos_acumulados' => $puntosAcumulados,
-                    'puntos_canjeados' => $puntosCanjeados,
-                    'saldo_activo_puntos' => $saldoPuntos,
-                    'saldo_activo_pesos' => $saldoPesos,
-                    'has_canje' => $hasCanje,
-                    'ultima_fecha_canje' => $ultimaFechaCanje,
-                ];
+                // Respetar estrictamente los permisos y filtro de sucursal en la tabla "Saldo Activo y Último Canje por Cliente"
+                if ($effectiveSucursalIds === null || in_array((int) $c->id_sucursal, $effectiveSucursalIds, true)) {
+                    $clientesList[] = [
+                        'id' => $c->id,
+                        'nombre' => $nombreCompleto ?: 'Cliente sin nombre',
+                        'telefono' => $c->telefono ?: '-',
+                        'correo' => $c->correo ?: '-',
+                        'codigo_tarjeta' => $c->codigo_tarjeta ?: 'S/T',
+                        'sucursal_registro' => $c->sucursal_nombre ?: 'Matriz',
+                        'puntos_acumulados' => $puntosAcumulados,
+                        'puntos_canjeados' => $puntosCanjeados,
+                        'saldo_activo_puntos' => $saldoPuntos,
+                        'saldo_activo_pesos' => $saldoPesos,
+                        'has_canje' => $hasCanje,
+                        'ultima_fecha_canje' => $ultimaFechaCanje,
+                    ];
+                }
 
                 // Evaluar para el Top 10 si tuvo canjes en el periodo
                 $canjesCliPeriodo = $canjesPeriodoPorCliente->get($c->id);
@@ -365,13 +411,12 @@ class TarjetasLealtadController extends Controller
 
             $movimientos = MovimientoTarjeta::with('promocion')
                 ->where('cliente_tarjeta_id', $id)
-                ->where('status', 'Activo')
                 ->orderBy('created_at', 'desc')
                 ->get();
 
             $movsFormatted = [];
             foreach ($movimientos as $m) {
-                $esCanje = $m->tipo_accion_id == 12 || $m->puntos_generados < 0;
+                $esCanje = $m->tipo_accion_id == 12 && (float) $m->puntos_generados < 0;
                 $accionNombre = $tiposAccionMap[$m->tipo_accion_id] ?? 'MOVIMIENTO';
 
                 $movsFormatted[] = [
