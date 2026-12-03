@@ -17,5 +17,27 @@ return Application::configure(basePath: dirname(__DIR__))
         ]);
     })
     ->withExceptions(function (Exceptions $exceptions): void {
-        //
+        $exceptions->render(function (\Symfony\Component\HttpKernel\Exception\HttpException $e, \Illuminate\Http\Request $request) {
+            if ($e->getStatusCode() !== 419) {
+                return null;
+            }
+
+            if ($request->is('logout')) {
+                \Illuminate\Support\Facades\Auth::guard('web')->logout();
+                if ($request->hasSession()) {
+                    $request->session()->invalidate();
+                    $request->session()->regenerateToken();
+                }
+
+                return redirect('/');
+            }
+
+            if ($request->is('login')) {
+                return redirect('/')->withErrors([
+                    'nick_name' => 'Tu sesión expiró. Intenta iniciar sesión de nuevo.',
+                ]);
+            }
+
+            return null;
+        });
     })->create();
