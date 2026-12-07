@@ -47,6 +47,33 @@
             border-bottom: 1px dotted #6c757d;
             cursor: help;
         }
+
+        .table-piso thead th {
+            background-color: #f8fafc;
+            color: #475569;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            white-space: nowrap;
+            padding: 0.72rem 0.85rem;
+            border-bottom: 2px solid #e2e8f0;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+
+        .table-piso tbody td {
+            font-size: 0.84rem;
+            padding: 0.68rem 0.85rem;
+            border-color: #f1f5f9;
+            vertical-align: middle;
+        }
+
+        .num-cell {
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
     </style>
 @endsection
 
@@ -234,6 +261,81 @@
         </div>
     </div>
 
+    <!-- DISTRIBUCIÓN EN PISO DE VENTA POR CATEGORÍA -->
+    <div class="row mb-4 g-4">
+        <!-- Gráfica Top Categorías -->
+        <div class="col-12 col-lg-5">
+            <div class="card shadow-sm border-0 h-100 rounded-3">
+                <div class="card-header bg-white border-bottom py-3 px-4 d-flex align-items-center justify-content-between flex-wrap gap-2">
+                    <div>
+                        <h5 class="fw-bold text-dark mb-0">
+                            <i class="bi bi-pie-chart-fill text-primary me-1"></i> Distribución en Piso por Categoría
+                        </h5>
+                        <small class="text-muted">Top 10 categorías con mayor peso en piso de venta</small>
+                    </div>
+                    <div class="btn-group btn-group-sm" role="group">
+                        <button type="button" class="btn btn-outline-primary active btn-cat-metric" data-metric="valor">Valor ($)</button>
+                        <button type="button" class="btn btn-outline-primary btn-cat-metric" data-metric="piezas">Piezas</button>
+                    </div>
+                </div>
+                <div class="card-body p-4">
+                    <div style="height: 370px; position: relative;">
+                        <canvas id="distribucionCategoriaChart"></canvas>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- Tabla Desglose por Categoría -->
+        <div class="col-12 col-lg-7">
+            <div class="card shadow-sm border-0 h-100 rounded-3">
+                <div class="card-header bg-white border-bottom py-3 px-4">
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2 mb-2">
+                        <div>
+                            <h5 class="fw-bold text-dark mb-0">Detalle de Categorías en Piso de Venta</h5>
+                            <small class="text-muted">Piezas, valor de inventario, participación y antigüedad por categoría</small>
+                        </div>
+                        <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2" id="badge-total-categorias">0 categorías</span>
+                    </div>
+                    <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
+                        <div class="btn-group btn-group-sm" role="group">
+                            <button type="button" class="btn btn-outline-secondary active btn-cat-fam" data-fam="todas">Todas</button>
+                            <button type="button" class="btn btn-outline-warning btn-cat-fam" data-fam="Alhajas">Alhajas</button>
+                            <button type="button" class="btn btn-outline-info btn-cat-fam" data-fam="Varios">Varios</button>
+                            <button type="button" class="btn btn-outline-primary btn-cat-fam" data-fam="Autos">Autos</button>
+                        </div>
+                        <div class="input-group input-group-sm" style="max-width: 230px;">
+                            <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                            <input type="text" class="form-control" id="buscador-categorias-piso" placeholder="Buscar categoría...">
+                        </div>
+                    </div>
+                </div>
+                <div class="card-body p-0">
+                    <div class="table-responsive" style="max-height: 390px; overflow-y: auto;">
+                        <table class="table table-hover table-piso mb-0">
+                            <thead>
+                                <tr>
+                                    <th class="text-center" style="width: 45px;">#</th>
+                                    <th>Categoría</th>
+                                    <th class="text-end">Piezas</th>
+                                    <th class="text-end">Valor en Piso</th>
+                                    <th style="width: 120px;">% Valor</th>
+                                    <th class="text-end">Ticket Prom.</th>
+                                    <th class="text-center">Antig. Prom.</th>
+                                </tr>
+                            </thead>
+                            <tbody id="tabla-distribucion-categorias">
+                                <tr>
+                                    <td colspan="7" class="text-center text-muted py-4">Cargando categorías...</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
     <!-- Gráficos -->
     <div class="row mb-4">
         <!-- Distribución de Antigüedad -->
@@ -334,6 +436,11 @@
 
         let distribucionAntiguedadChart = null;
         let valorSucursalChart = null;
+        let distribucionCategoriaChart = null;
+        let currentCatMetric = 'valor';
+        let currentCatFamily = 'todas';
+        let cachedCategorias = [];
+        let cachedChartCategorias = null;
 
         const formatter = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
         const numberFormatter = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
@@ -552,9 +659,176 @@
                 tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Aún no hay datos para mostrar</td></tr>';
             }
 
+            // Distribución por Categoría
+            cachedCategorias = data.distribucionCategorias || [];
+            cachedChartCategorias = data.chartDistribucionCategoria || null;
+            renderDistribucionCategoriaChart();
+            renderTablaCategorias();
+
             // Gráficos
             updateStackedBarChart(data.chartDistribucionAntiguedad);
             updateMixedChart(data.chartValorAntiguedadSucursal);
+        }
+
+        function renderDistribucionCategoriaChart() {
+            const ctx = document.getElementById('distribucionCategoriaChart');
+            if (!ctx) return;
+
+            if (distribucionCategoriaChart) distribucionCategoriaChart.destroy();
+            if (!cachedChartCategorias || !cachedChartCategorias.labels || cachedChartCategorias.labels.length === 0) return;
+
+            const isValor = currentCatMetric === 'valor';
+            const values = isValor ? cachedChartCategorias.valores : cachedChartCategorias.piezas;
+            const totalSum = values.reduce((acc, v) => acc + Number(v || 0), 0);
+
+            const palette = [
+                '#f59e0b', '#3b82f6', '#10b981', '#6366f1', '#06b6d4',
+                '#ec4899', '#8b5cf6', '#ef4444', '#14b8a6', '#f97316', '#94a3b8'
+            ];
+
+            distribucionCategoriaChart = new Chart(ctx, {
+                type: 'bar',
+                data: {
+                    labels: cachedChartCategorias.labels,
+                    datasets: [{
+                        label: isValor ? 'Valor en Piso ($)' : 'Piezas en Piso',
+                        data: values,
+                        backgroundColor: cachedChartCategorias.labels.map((_, idx) => palette[idx % palette.length]),
+                        borderRadius: 6,
+                        maxBarThickness: 24
+                    }]
+                },
+                options: {
+                    indexAxis: 'y',
+                    responsive: true,
+                    maintainAspectRatio: false,
+                    plugins: {
+                        legend: { display: false },
+                        tooltip: {
+                            callbacks: {
+                                label: function (context) {
+                                    const i = context.dataIndex;
+                                    const val = cachedChartCategorias.valores[i] || 0;
+                                    const pzs = cachedChartCategorias.piezas[i] || 0;
+                                    const cur = isValor ? val : pzs;
+                                    const pct = totalSum > 0 ? ((cur / totalSum) * 100).toFixed(1) : '0.0';
+                                    return isValor
+                                        ? ` ${formatter.format(val)} (${pct}%) • ${numberFormatter.format(pzs)} pzas`
+                                        : ` ${numberFormatter.format(pzs)} piezas (${pct}%) • ${formatter.format(val)}`;
+                                }
+                            }
+                        }
+                    },
+                    scales: {
+                        x: {
+                            beginAtZero: true,
+                            ticks: {
+                                callback: value => isValor ? formatter.format(value) : numberFormatter.format(value)
+                            }
+                        },
+                        y: {
+                            grid: { display: false },
+                            ticks: { font: { size: 11, weight: '600' } }
+                        }
+                    }
+                }
+            });
+        }
+
+        function renderTablaCategorias() {
+            const tbody = document.getElementById('tabla-distribucion-categorias');
+            const badgeEl = document.getElementById('badge-total-categorias');
+            if (!tbody) return;
+
+            const q = (document.getElementById('buscador-categorias-piso')?.value || '').toLowerCase().trim();
+
+            const filtradas = cachedCategorias.filter(item => {
+                if (currentCatFamily !== 'todas' && item.familia !== currentCatFamily) {
+                    return false;
+                }
+                if (q && !item.categoria.toLowerCase().includes(q) && !item.familia.toLowerCase().includes(q)) {
+                    return false;
+                }
+                return true;
+            });
+
+            if (badgeEl) {
+                badgeEl.textContent = `${numberFormatter.format(filtradas.length)} ${filtradas.length === 1 ? 'categoría' : 'categorías'}`;
+            }
+
+            if (filtradas.length === 0) {
+                tbody.innerHTML = '<tr><td colspan="7" class="text-center text-muted py-4">No se encontraron categorías con el filtro seleccionado.</td></tr>';
+                return;
+            }
+
+            const famBadgeMap = {
+                'Alhajas': 'bg-warning text-dark',
+                'Varios': 'bg-info bg-opacity-25 text-dark',
+                'Autos': 'bg-primary bg-opacity-25 text-primary'
+            };
+
+            let html = '';
+            filtradas.forEach((cat, idx) => {
+                const famBadge = famBadgeMap[cat.familia] || 'bg-light text-dark border';
+                const pctVal = Math.min(100, Math.max(0, Number(cat.porcentaje_valor || 0)));
+                const antig = Number(cat.antiguedad_promedio || 0);
+                const antigBadge = antig > 150
+                    ? 'bg-danger text-white'
+                    : (antig > 90 ? 'bg-warning text-dark' : 'bg-success bg-opacity-15 text-success');
+
+                html += `
+                    <tr>
+                        <td class="text-center text-muted fw-semibold num-cell">${idx + 1}</td>
+                        <td>
+                            <div class="fw-bold text-dark">${escapeHtml(cat.categoria)}</div>
+                            <span class="badge ${famBadge}" style="font-size: 0.68rem;">${escapeHtml(cat.familia)}</span>
+                        </td>
+                        <td class="text-end num-cell">
+                            <div class="fw-bold text-dark">${numberFormatter.format(cat.piezas)}</div>
+                            <small class="text-muted">${Number(cat.porcentaje_piezas || 0).toFixed(1)}%</small>
+                        </td>
+                        <td class="text-end fw-bold text-success num-cell">${formatter.format(cat.valor)}</td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="progress flex-grow-1" style="height: 6px;">
+                                    <div class="progress-bar bg-primary" style="width: ${pctVal}%"></div>
+                                </div>
+                                <span class="small fw-semibold text-secondary num-cell" style="min-width: 38px;">${pctVal.toFixed(1)}%</span>
+                            </div>
+                        </td>
+                        <td class="text-end text-muted num-cell">${formatter.format(cat.ticket_promedio)}</td>
+                        <td class="text-center num-cell">
+                            <span class="badge ${antigBadge} rounded-pill px-2 py-1">${antig.toFixed(0)} d</span>
+                        </td>
+                    </tr>
+                `;
+            });
+
+            tbody.innerHTML = html;
+        }
+
+        // Eventos controles de Distribución por Categoría
+        document.querySelectorAll('.btn-cat-metric').forEach(btn => {
+            btn.addEventListener('click', function () {
+                document.querySelectorAll('.btn-cat-metric').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                currentCatMetric = this.getAttribute('data-metric');
+                renderDistribucionCategoriaChart();
+            });
+        });
+
+        document.querySelectorAll('.btn-cat-fam').forEach(btn => {
+            btn.addEventListener('click', function () {
+                document.querySelectorAll('.btn-cat-fam').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                currentCatFamily = this.getAttribute('data-fam');
+                renderTablaCategorias();
+            });
+        });
+
+        const buscadorCatPiso = document.getElementById('buscador-categorias-piso');
+        if (buscadorCatPiso) {
+            buscadorCatPiso.addEventListener('input', renderTablaCategorias);
         }
 
         function updateStackedBarChart(chartData) {

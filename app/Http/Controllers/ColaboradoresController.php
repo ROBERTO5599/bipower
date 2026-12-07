@@ -78,43 +78,21 @@ class ColaboradoresController extends Controller
             ? $sucursales->where('id_valora_mas', $sucursalId)
             : $sucursales;
 
+        $allowedMovCodes = [1, 2, 3, 4, 5, 6, 7, 8, 19, 20, 21];
+        $allowedMovSql = implode(', ', $allowedMovCodes);
+
         $movimientosList = [
-            1   => ['label' => 'Empeño', 'key' => 'm_1'],
-            2   => ['label' => 'Refrendo', 'key' => 'm_2'],
-            3   => ['label' => 'Abono a Capital', 'key' => 'm_3'],
-            4   => ['label' => 'Desempeño', 'key' => 'm_4'],
-            5   => ['label' => 'Venta Menudeo', 'key' => 'm_5'],
-            6   => ['label' => 'Venta Mayoreo', 'key' => 'm_6'],
-            7   => ['label' => 'Anticipo de Apartado', 'key' => 'm_7'],
-            8   => ['label' => 'Abono de Apartado', 'key' => 'm_8'],
-            9   => ['label' => 'Dotación de Caja', 'key' => 'm_9'],
-            10  => ['label' => 'Retiro de Bóveda', 'key' => 'm_10'],
-            11  => ['label' => 'Cancelación de Gasto', 'key' => 'm_11'],
-            12  => ['label' => 'Liquidación de Apartado', 'key' => 'm_12'],
-            13  => ['label' => 'Reimpresión', 'key' => 'm_13'],
-            14  => ['label' => 'Retiro de Caja a Bóveda', 'key' => 'm_14'],
-            15  => ['label' => 'Inicio de Caja', 'key' => 'm_15'],
-            16  => ['label' => 'Cierre de Caja', 'key' => 'm_16'],
-            17  => ['label' => 'Dotación de Bóveda', 'key' => 'm_17'],
-            18  => ['label' => 'Gastos', 'key' => 'm_18'],
-            19  => ['label' => 'Enganche Crédito', 'key' => 'm_19'],
-            20  => ['label' => 'Pago Crédito', 'key' => 'm_20'],
-            21  => ['label' => 'Liquidación de Crédito', 'key' => 'm_21'],
-            22  => ['label' => 'Devolución por Garantía', 'key' => 'm_22'],
-            23  => ['label' => 'Devolución de Crédito', 'key' => 'm_23'],
-            24  => ['label' => 'Retiro de Bancos', 'key' => 'm_24'],
-            25  => ['label' => 'Dotación de Bancos', 'key' => 'm_25'],
-            101 => ['label' => 'Canc. Empeño', 'key' => 'm_101'],
-            102 => ['label' => 'Canc. Refrendo', 'key' => 'm_102'],
-            103 => ['label' => 'Canc. Abono a Capital', 'key' => 'm_103'],
-            104 => ['label' => 'Canc. Desempeño', 'key' => 'm_104'],
-            105 => ['label' => 'Canc. Venta', 'key' => 'm_105'],
-            106 => ['label' => 'Canc. Anticipo Apartado', 'key' => 'm_106'],
-            107 => ['label' => 'Canc. Abono Apartado', 'key' => 'm_107'],
-            108 => ['label' => 'Canc. Liq. Apartado', 'key' => 'm_108'],
-            109 => ['label' => 'Canc. Enganche Crédito', 'key' => 'm_109'],
-            110 => ['label' => 'Canc. Pago Crédito', 'key' => 'm_110'],
-            111 => ['label' => 'Canc. Liq. Crédito', 'key' => 'm_111'],
+            1  => ['label' => 'Empeño', 'key' => 'm_1'],
+            2  => ['label' => 'Refrendo', 'key' => 'm_2'],
+            3  => ['label' => 'Abono a Capital', 'key' => 'm_3'],
+            4  => ['label' => 'Desempeño', 'key' => 'm_4'],
+            5  => ['label' => 'Venta Menudeo', 'key' => 'm_5'],
+            6  => ['label' => 'Venta Mayoreo', 'key' => 'm_6'],
+            7  => ['label' => 'Anticipo de Apartado', 'key' => 'm_7'],
+            8  => ['label' => 'Abono de Apartado', 'key' => 'm_8'],
+            19 => ['label' => 'Enganche Crédito', 'key' => 'm_19'],
+            20 => ['label' => 'Pago Crédito', 'key' => 'm_20'],
+            21 => ['label' => 'Liquidación de Crédito', 'key' => 'm_21'],
         ];
 
         $baseConfig = Config::get('database.connections.mysql');
@@ -174,7 +152,9 @@ class ColaboradoresController extends Controller
                 $unionsMovs[] = "SELECT {$sId} as suc_id, mo.cod_usuario, u.nombre as empleado, mo.cod_tipo_movimiento, COUNT(mo.cod_movimiento) as tickets, SUM(mo.monto10) as monto
                                  FROM `{$db}`.movimientos mo
                                  INNER JOIN `{$db}`.usuarios u ON mo.cod_usuario = u.cod_usuario
-                                 WHERE mo.f_cancela IS NULL AND mo.f_alta BETWEEN ? AND ?
+                                 WHERE mo.f_cancela IS NULL
+                                   AND mo.cod_tipo_movimiento IN ({$allowedMovSql})
+                                   AND mo.f_alta BETWEEN ? AND ?
                                  GROUP BY mo.cod_usuario, u.nombre, mo.cod_tipo_movimiento";
                 $bindsMovs[] = $fechaInicio;
                 $bindsMovs[] = $fechaFin;
@@ -204,7 +184,7 @@ class ColaboradoresController extends Controller
                 $bindsVtas[] = $fechaInicio;
                 $bindsVtas[] = $fechaFin;
 
-                $unionsCatMov[] = "SELECT {$sId} as suc_id, c.cod_usuario, COALESCE(tm.tipo_movimiento, 'EMPEÑO') as tipo_movimiento,
+                $unionsCatMov[] = "SELECT {$sId} as suc_id, c.cod_usuario, m.cod_tipo_movimiento, COALESCE(tm.tipo_movimiento, 'EMPEÑO') as tipo_movimiento,
                                           CASE 
                                               WHEN c.cod_tipo_prenda = 2 THEN 'AUTOS'
                                               WHEN c.cod_tipo_prenda = 3 THEN 'VARIOS'
@@ -233,8 +213,8 @@ class ColaboradoresController extends Controller
                                      AND c.f_cancelacion IS NULL
                                      AND c.activo = 1
                                      AND m.f_cancela IS NULL
-                                     AND m.cod_tipo_movimiento = 1
-                                   GROUP BY c.cod_usuario, tm.tipo_movimiento, categoria_nombre";
+                                     AND m.cod_tipo_movimiento IN ({$allowedMovSql})
+                                   GROUP BY c.cod_usuario, m.cod_tipo_movimiento, tm.tipo_movimiento, categoria_nombre";
                 $bindsCatMov[] = $fechaInicio;
                 $bindsCatMov[] = $fechaFin;
 
@@ -432,20 +412,36 @@ class ColaboradoresController extends Controller
 
                 foreach ($catMovQuery as $cRow) {
                     $uid = $cRow->cod_usuario;
+                    $codTipoMov = (int) ($cRow->cod_tipo_movimiento ?? 1);
                     $normCat = $this->normalizarCategoria($cRow->categoria_nombre);
-                    $movName = strtoupper(trim($cRow->tipo_movimiento));
+                    $movName = mb_strtoupper(trim((string) $cRow->tipo_movimiento), 'UTF-8');
 
-                    if (!isset($branchValuadoresCats[$uid][$normCat])) {
-                        $branchValuadoresCats[$uid][$normCat] = [
-                            'categoria' => $normCat,
-                            'cantidad' => 0,
-                            'monto_avaluo' => 0,
-                            'monto_prestamo' => 0
-                        ];
+                    // Solo Empeños (cod_tipo_movimiento = 1) alimentan el desglose de Empeños por Ramo
+                    if ($codTipoMov === 1) {
+                        if (!isset($branchValuadoresCats[$uid][$normCat])) {
+                            $branchValuadoresCats[$uid][$normCat] = [
+                                'categoria' => $normCat,
+                                'cantidad' => 0,
+                                'monto_avaluo' => 0,
+                                'monto_prestamo' => 0
+                            ];
+                        }
+                        $branchValuadoresCats[$uid][$normCat]['cantidad'] += (int)$cRow->cantidad_avaluos;
+                        $branchValuadoresCats[$uid][$normCat]['monto_avaluo'] += (float)$cRow->monto_avaluo;
+                        $branchValuadoresCats[$uid][$normCat]['monto_prestamo'] += (float)$cRow->monto_prestamo;
+
+                        if (!isset($globalCategoriasResumen[$normCat])) {
+                            $globalCategoriasResumen[$normCat] = [
+                                'categoria' => $normCat,
+                                'cantidad' => 0,
+                                'monto_avaluo' => 0,
+                                'monto_prestamo' => 0
+                            ];
+                        }
+                        $globalCategoriasResumen[$normCat]['cantidad'] += (int)$cRow->cantidad_avaluos;
+                        $globalCategoriasResumen[$normCat]['monto_avaluo'] += (float)$cRow->monto_avaluo;
+                        $globalCategoriasResumen[$normCat]['monto_prestamo'] += (float)$cRow->monto_prestamo;
                     }
-                    $branchValuadoresCats[$uid][$normCat]['cantidad'] += (int)$cRow->cantidad_avaluos;
-                    $branchValuadoresCats[$uid][$normCat]['monto_avaluo'] += (float)$cRow->monto_avaluo;
-                    $branchValuadoresCats[$uid][$normCat]['monto_prestamo'] += (float)$cRow->monto_prestamo;
 
                     if (!isset($branchValuadoresMovs[$uid][$movName])) {
                         $branchValuadoresMovs[$uid][$movName] = [
@@ -466,18 +462,6 @@ class ColaboradoresController extends Controller
                         'monto_avaluo' => (float)$cRow->monto_avaluo,
                         'monto_prestamo' => (float)$cRow->monto_prestamo,
                     ];
-
-                    if (!isset($globalCategoriasResumen[$normCat])) {
-                        $globalCategoriasResumen[$normCat] = [
-                            'categoria' => $normCat,
-                            'cantidad' => 0,
-                            'monto_avaluo' => 0,
-                            'monto_prestamo' => 0
-                        ];
-                    }
-                    $globalCategoriasResumen[$normCat]['cantidad'] += (int)$cRow->cantidad_avaluos;
-                    $globalCategoriasResumen[$normCat]['monto_avaluo'] += (float)$cRow->monto_avaluo;
-                    $globalCategoriasResumen[$normCat]['monto_prestamo'] += (float)$cRow->monto_prestamo;
                 }
 
                 // 7. Métricas de Valuadores y Avalúos (Req 92)
@@ -517,13 +501,45 @@ class ColaboradoresController extends Controller
                         return ($ordenPreferido[$a['categoria']] ?? 99) <=> ($ordenPreferido[$b['categoria']] ?? 99);
                     });
 
-                    // Tipos de Movimiento del valuador (EMPEÑO, REFRENDO, ABONO A CAPITAL, etc.)
-                    $movsVal = isset($branchValuadoresMovs[$v->cod_usuario]) ? array_values($branchValuadoresMovs[$v->cod_usuario]) : [];
+                    // Todos los Tipos de Movimiento realizados por el colaborador en la sucursal (Empeño, Refrendo, Desempeño, Ventas, Apartados, Gastos, etc.)
+                    $uidInt = (int) $v->cod_usuario;
+                    $movsVal = [];
+                    $totalMovsUsuario = 0;
+                    $montoTotalMovsUsuario = 0.0;
+
+                    if (!empty($sucursalMovsByUid[$uidInt])) {
+                        foreach ($sucursalMovsByUid[$uidInt] as $mCode => $mData) {
+                            $mTickets = (int) ($mData['tickets'] ?? 0);
+                            $mMonto = round((float) ($mData['monto'] ?? 0), 2);
+                            if ($mTickets <= 0) {
+                                continue;
+                            }
+                            $mLabel = mb_strtoupper($movimientosList[$mCode]['label'] ?? ("MOVIMIENTO #{$mCode}"), 'UTF-8');
+                            $movsVal[] = [
+                                'cod_tipo_movimiento' => (int) $mCode,
+                                'tipo_movimiento' => $mLabel,
+                                'cantidad' => $mTickets,
+                                'monto_prestamo' => $mMonto,
+                                'monto' => $mMonto,
+                                'monto_avaluo' => $mMonto,
+                            ];
+                            $totalMovsUsuario += $mTickets;
+                            $montoTotalMovsUsuario += $mMonto;
+                        }
+                    } elseif (isset($branchValuadoresMovs[$v->cod_usuario])) {
+                        $movsVal = array_values($branchValuadoresMovs[$v->cod_usuario]);
+                        foreach ($movsVal as $mvTmp) {
+                            $totalMovsUsuario += (int) ($mvTmp['cantidad'] ?? 0);
+                            $montoTotalMovsUsuario += (float) ($mvTmp['monto_prestamo'] ?? 0);
+                        }
+                    }
+
                     usort($movsVal, function($a, $b) {
-                        return $b['cantidad'] <=> $a['cantidad'];
+                        $cmp = $b['cantidad'] <=> $a['cantidad'];
+                        return $cmp !== 0 ? $cmp : ($b['monto_prestamo'] <=> $a['monto_prestamo']);
                     });
 
-                    // Desglose Cruzado
+                    // Desglose Cruzado (Contratos: Empeño, Refrendo, Abono a Capital por Ramo)
                     $cruzadoVal = isset($branchValuadoresCruzado[$v->cod_usuario]) ? $branchValuadoresCruzado[$v->cod_usuario] : [];
                     usort($cruzadoVal, function($a, $b) {
                         return $b['cantidad'] <=> $a['cantidad'];
@@ -539,9 +555,9 @@ class ColaboradoresController extends Controller
                     unset($cItem);
 
                     foreach ($movsVal as &$mItem) {
-                        $mItem['pct_cantidad'] = $totalValAvaluos > 0 ? round(($mItem['cantidad'] / $totalValAvaluos) * 100, 1) : 0;
-                        $mItem['pct_monto'] = $totalValAvaluadoMonto > 0 ? round(($mItem['monto_avaluo'] / $totalValAvaluadoMonto) * 100, 1) : 0;
-                        $mItem['promedio_avaluo'] = $mItem['cantidad'] > 0 ? round($mItem['monto_avaluo'] / $mItem['cantidad'], 2) : 0;
+                        $mItem['pct_cantidad'] = $totalMovsUsuario > 0 ? round(($mItem['cantidad'] / $totalMovsUsuario) * 100, 1) : 0;
+                        $mItem['pct_monto'] = $montoTotalMovsUsuario > 0 ? round(($mItem['monto_prestamo'] / $montoTotalMovsUsuario) * 100, 1) : 0;
+                        $mItem['promedio_avaluo'] = $mItem['cantidad'] > 0 ? round($mItem['monto_prestamo'] / $mItem['cantidad'], 2) : 0;
                     }
                     unset($mItem);
 
@@ -555,6 +571,8 @@ class ColaboradoresController extends Controller
                         'sucursal' => $sucursal->nombre,
                         'valuador' => $v->valuador,
                         'total_avaluos' => (int)$v->total_avaluos,
+                        'total_movimientos' => $totalMovsUsuario,
+                        'monto_total_movimientos' => round($montoTotalMovsUsuario, 2),
                         'total_prestado' => (float)$v->total_prestado,
                         'total_avaluado' => (float)($v->total_avaluo_monto ?? 0),
                         'prom_avaluo' => (float)$v->prom_avaluo,
@@ -599,12 +617,35 @@ class ColaboradoresController extends Controller
         foreach ($globalRank as $uid => &$row) {
             $totTickets = 0;
             $totMonto = 0;
+            $tiposMovDetalle = [];
             foreach ($row['movimientos'] as $code => $data) {
-                $totTickets += $data['tickets'];
-                $totMonto += $data['monto'];
+                $tks = (int) ($data['tickets'] ?? 0);
+                $mnt = round((float) ($data['monto'] ?? 0), 2);
+                $totTickets += $tks;
+                $totMonto += $mnt;
+                if ($tks > 0) {
+                    $tiposMovDetalle[] = [
+                        'cod_tipo_movimiento' => (int) $code,
+                        'tipo_movimiento' => mb_strtoupper($movimientosList[$code]['label'] ?? ("MOVIMIENTO #{$code}"), 'UTF-8'),
+                        'cantidad' => $tks,
+                        'monto_prestamo' => $mnt,
+                        'monto' => $mnt,
+                    ];
+                }
             }
+            usort($tiposMovDetalle, function ($a, $b) {
+                $cmp = $b['cantidad'] <=> $a['cantidad'];
+                return $cmp !== 0 ? $cmp : ($b['monto'] <=> $a['monto']);
+            });
+            foreach ($tiposMovDetalle as &$tmDet) {
+                $tmDet['pct_cantidad'] = $totTickets > 0 ? round(($tmDet['cantidad'] / $totTickets) * 100, 1) : 0;
+                $tmDet['pct_monto'] = $totMonto > 0 ? round(($tmDet['monto'] / $totMonto) * 100, 1) : 0;
+            }
+            unset($tmDet);
+
             $row['tickets_totales'] = $totTickets;
-            $row['monto_total'] = $totMonto;
+            $row['monto_total'] = round($totMonto, 2);
+            $row['tipos_movimiento'] = $tiposMovDetalle;
 
             // Sueldo real del colaborador prorrateado al periodo filtrado
             $sueldoMensual = (float) ($row['sueldo_mensual'] ?? 0);

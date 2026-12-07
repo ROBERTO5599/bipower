@@ -70,6 +70,7 @@ class InventarioPisoController extends Controller
         $perdidasMerma = 0;
 
         $valorPorFamilia = [];
+        $categoriasMap = [];
 
         $rangos = [
             '0-30' => 0,
@@ -104,6 +105,11 @@ class InventarioPisoController extends Controller
                     SELECT 
                         'Oro' as tipo_cat,
                         COALESCE(pre.prenda, 'ALHAJA') as id,
+                        CASE 
+                            WHEN a.kilataje BETWEEN 8 AND 26 THEN 'ORO' 
+                            WHEN a.kilataje BETWEEN 500 AND 999 THEN 'PLATA' 
+                            ELSE COALESCE(NULLIF(TRIM(cat.categoria), ''), 'OTRAS ALHAJAS') 
+                        END as cat_nombre,
                         h.prestamo,
                         COALESCE(a.p_venta, h.f_movimiento) as fecha,
                         CASE 
@@ -120,6 +126,7 @@ class InventarioPisoController extends Controller
                     ) h
                     INNER JOIN alhajas a ON a.cod_alhaja = h.cod_prenda
                     LEFT JOIN prendas pre ON pre.cod_prenda = a.cod_prenda AND pre.cod_tipo_prenda = 1
+                    LEFT JOIN categorias cat ON cat.cod_categoria = pre.cod_categoria
                     WHERE h.rn = 1 AND h.cod_estatus_prenda IN (9)
 
                     UNION ALL
@@ -127,6 +134,7 @@ class InventarioPisoController extends Controller
                     SELECT 
                         'Varios' as tipo_cat,
                         COALESCE(pre.prenda, 'VARIOS') as id,
+                        COALESCE(NULLIF(TRIM(cat.categoria), ''), 'VARIOS') as cat_nombre,
                         h.prestamo,
                         COALESCE(v.p_venta, h.f_movimiento) as fecha,
                         'Varios' as categoria,
@@ -139,6 +147,7 @@ class InventarioPisoController extends Controller
                     ) h
                     INNER JOIN varios v ON v.cod_varios = h.cod_prenda
                     LEFT JOIN prendas pre ON pre.cod_prenda = v.cod_prenda AND pre.cod_tipo_prenda = 3
+                    LEFT JOIN categorias cat ON cat.cod_categoria = pre.cod_categoria
                     WHERE h.rn = 1 AND h.cod_estatus_prenda IN (9)
 
                     UNION ALL
@@ -146,6 +155,7 @@ class InventarioPisoController extends Controller
                     SELECT 
                         'Autos' as tipo_cat,
                         COALESCE(pre.prenda, 'AUTO') as id,
+                        COALESCE(NULLIF(TRIM(cat.categoria), ''), 'AUTOS') as cat_nombre,
                         h.prestamo,
                         COALESCE(au.p_venta, h.f_movimiento) as fecha,
                         'Autos' as categoria,
@@ -158,6 +168,7 @@ class InventarioPisoController extends Controller
                     ) h
                     INNER JOIN autos au ON au.cod_auto = h.cod_prenda
                     LEFT JOIN prendas pre ON pre.cod_prenda = au.cod_prenda AND pre.cod_tipo_prenda = 2
+                    LEFT JOIN categorias cat ON cat.cod_categoria = pre.cod_categoria
                     WHERE h.rn = 1 AND h.cod_estatus_prenda IN (9)
                 ", [
                     'f1' => $fechaFin,
@@ -214,6 +225,33 @@ class InventarioPisoController extends Controller
                         $valorPorFamilia[$item->id] = 0;
                     }
                     $valorPorFamilia[$item->id] += $valor;
+
+                    // Distribución por Categoría real (en Alhajas se determina por kilataje real para evitar cruces de catálogo)
+                    $catNombreNorm = mb_strtoupper(trim((string) ($item->cat_nombre ?? 'SIN CATEGORÍA')), 'UTF-8');
+                    if ($catNombreNorm === '') {
+                        $catNombreNorm = 'SIN CATEGORÍA';
+                    }
+                    $macroFamilia = $item->tipo_cat === 'Oro'
+                        ? 'Alhajas'
+                        : ($item->tipo_cat === 'Autos' ? 'Autos' : 'Varios');
+                    $catKey = $macroFamilia . '||' . $catNombreNorm;
+
+                    if (!isset($categoriasMap[$catKey])) {
+                        $categoriasMap[$catKey] = [
+                            'categoria' => $catNombreNorm,
+                            'familia' => $macroFamilia,
+                            'piezas' => 0,
+                            'valor' => 0.0,
+                            'total_dias' => 0,
+                            'mas_90' => 0,
+                        ];
+                    }
+                    $categoriasMap[$catKey]['piezas']++;
+                    $categoriasMap[$catKey]['valor'] += $valor;
+                    $categoriasMap[$catKey]['total_dias'] += $dias;
+                    if ($dias > 90) {
+                        $categoriasMap[$catKey]['mas_90']++;
+                    }
 
                     // Rangos
                     if ($dias <= 30) {
@@ -475,6 +513,41 @@ class InventarioPisoController extends Controller
         usort($topArticulos, fn($a, $b) => $b['dias'] <=> $a['dias']);
         $topArticulos = array_slice($topArticulos, 0, 10);
 
+        // Construir Distribución por Categoría en Piso de Venta
+        $distribucionCategorias = [];
+        foreach ($categoriasMap as $catData) {
+            $piezas = (int) $catData['piezas'];
+            $val = round((float) $catData['valor'], 2);
+            $distribucionCategorias[] = [
+                'categoria' => $catData['categoria'],
+                'familia' => $catData['familia'],
+                'piezas' => $piezas,
+                'valor' => $val,
+                'porcentaje_valor' => $valorTotalInventario > 0 ? round(($val / $valorTotalInventario) * 100, 1) : 0.0,
+                'porcentaje_piezas' => $totalArticulosN > 0 ? round(($piezas / $totalArticulosN) * 100, 1) : 0.0,
+                'ticket_promedio' => $piezas > 0 ? round($val / $piezas, 2) : 0.0,
+                'antiguedad_promedio' => $piezas > 0 ? round($catData['total_dias'] / $piezas, 1) : 0.0,
+                'mas_90' => (int) $catData['mas_90'],
+                'porcentaje_mas_90' => $piezas > 0 ? round(($catData['mas_90'] / $piezas) * 100, 1) : 0.0,
+            ];
+        }
+        usort($distribucionCategorias, fn($a, $b) => $b['valor'] <=> $a['valor']);
+
+        // Top 10 categorías + bloque "Otras categorías" para gráfica
+        $topCatsChart = array_slice($distribucionCategorias, 0, 10);
+        $otrasCats = array_slice($distribucionCategorias, 10);
+        $chartCatLabels = array_map(fn($c) => $c['categoria'], $topCatsChart);
+        $chartCatValores = array_map(fn($c) => $c['valor'], $topCatsChart);
+        $chartCatPiezas = array_map(fn($c) => $c['piezas'], $topCatsChart);
+        $chartCatFamilias = array_map(fn($c) => $c['familia'], $topCatsChart);
+
+        if (!empty($otrasCats)) {
+            $chartCatLabels[] = 'OTRAS (' . count($otrasCats) . ')';
+            $chartCatValores[] = round(array_sum(array_column($otrasCats, 'valor')), 2);
+            $chartCatPiezas[] = (int) array_sum(array_column($otrasCats, 'piezas'));
+            $chartCatFamilias[] = 'Otras';
+        }
+
         // Rotación de Inventario (Ventas periodo / Valor Inventario actual como proxy del promedio)
         $rotacionInventario = $valorTotalInventario > 0 ? ($ventasAcumuladas / $valorTotalInventario) : 0;
 
@@ -531,6 +604,14 @@ class InventarioPisoController extends Controller
                 'data_oro' => array_values($rangosOro),
                 'data_varios' => array_values($rangosVarios),
                 'data_autos' => array_values($rangosAutos),
+            ],
+
+            'distribucionCategorias' => $distribucionCategorias,
+            'chartDistribucionCategoria' => [
+                'labels' => $chartCatLabels,
+                'valores' => $chartCatValores,
+                'piezas' => $chartCatPiezas,
+                'familias' => $chartCatFamilias,
             ],
 
             'topArticulosAnejos' => $topArticulos

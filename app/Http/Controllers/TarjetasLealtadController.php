@@ -362,6 +362,80 @@ class TarjetasLealtadController extends Controller
             // Ordenar directorio de clientes por saldo de puntos activo descendente
             usort($clientesList, fn($a, $b) => $b['saldo_activo_puntos'] <=> $a['saldo_activo_puntos']);
 
+            // 8. Ranking de Colaboradores con Más Puntos Canjeados en el periodo
+            $movsCanjeConColab = $movsCanjePeriodo->filter(fn($m) => !empty($m->user_id));
+            $movsCanjeSinColab = $movsCanjePeriodo->filter(fn($m) => empty($m->user_id));
+
+            $canjesSinColaborador = [
+                'total_canjes' => $movsCanjeSinColab->count(),
+                'puntos_canjeados' => round(abs((float) $movsCanjeSinColab->sum('puntos_generados')), 2),
+            ];
+
+            $colabUserIds = $movsCanjeConColab->pluck('user_id')->unique()->values()->all();
+            $colabUsersMap = collect();
+            if (!empty($colabUserIds)) {
+                $colabUsersMap = DB::table('users as u')
+                    ->leftJoin('sucursals as s', 's.id', '=', 'u.sucursal_id')
+                    ->whereIn('u.id', $colabUserIds)
+                    ->select(
+                        'u.id',
+                        'u.nombre',
+                        'u.primer_apellido',
+                        'u.segundo_apellido',
+                        'u.nick_name',
+                        's.nombre as sucursal_nombre'
+                    )
+                    ->get()
+                    ->keyBy('id');
+            }
+
+            $sucursalesNombreMap = Sucursal::pluck('nombre', 'id')->toArray();
+            $totalPuntosAtribuidos = round(abs((float) $movsCanjeConColab->sum('puntos_generados')), 2);
+
+            $rankingColaboradores = [];
+            foreach ($movsCanjeConColab->groupBy('user_id') as $uId => $movsUser) {
+                $u = $colabUsersMap->get($uId);
+                $nombreColab = $u
+                    ? trim("{$u->nombre} {$u->primer_apellido} {$u->segundo_apellido}")
+                    : "Colaborador #{$uId}";
+
+                // Sucursal principal: la asignada al usuario o la más frecuente en sus canjes
+                $sucursalNombre = $u && !empty($u->sucursal_nombre) ? $u->sucursal_nombre : null;
+                if (!$sucursalNombre) {
+                    $firstSucId = $movsUser->pluck('sucursal_id')->filter()->first();
+                    $sucursalNombre = $firstSucId && isset($sucursalesNombreMap[$firstSucId])
+                        ? $sucursalesNombreMap[$firstSucId]
+                        : 'General';
+                }
+
+                $totalCanjesColab = $movsUser->count();
+                $ptsCanjeColab = round(abs((float) $movsUser->sum('puntos_generados')), 2);
+                $pesosCanjeColab = round($ptsCanjeColab / self::PUNTOS_POR_PESO, 2);
+                $clientesAtendidos = $movsUser->pluck('cliente_tarjeta_id')->filter()->unique()->count();
+                $ultimoCanjeColab = $movsUser->max('created_at');
+
+                $rankingColaboradores[] = [
+                    'user_id' => (int) $uId,
+                    'colaborador_nombre' => $nombreColab ?: "Colaborador #{$uId}",
+                    'nick_name' => $u ? ($u->nick_name ?: '-') : '-',
+                    'sucursal_nombre' => $sucursalNombre,
+                    'total_canjes' => $totalCanjesColab,
+                    'clientes_atendidos' => $clientesAtendidos,
+                    'puntos_canjeados' => $ptsCanjeColab,
+                    'pesos_canjeados' => $pesosCanjeColab,
+                    'promedio_puntos' => $totalCanjesColab > 0 ? round($ptsCanjeColab / $totalCanjesColab, 2) : 0.0,
+                    'participacion_pct' => $totalPuntosAtribuidos > 0
+                        ? round(($ptsCanjeColab / $totalPuntosAtribuidos) * 100, 1)
+                        : 0.0,
+                    'ultimo_canje_formato' => $ultimoCanjeColab ? Carbon::parse($ultimoCanjeColab)->format('d/m/Y') : '-',
+                ];
+            }
+
+            usort($rankingColaboradores, function ($a, $b) {
+                $cmp = $b['puntos_canjeados'] <=> $a['puntos_canjeados'];
+                return $cmp !== 0 ? $cmp : ($b['total_canjes'] <=> $a['total_canjes']);
+            });
+
             return response()->json([
                 'success' => true,
                 'configuracion' => [
@@ -383,6 +457,8 @@ class TarjetasLealtadController extends Controller
                 'evolucion_diaria' => $evolucionDiaria,
                 'canjes_por_operacion' => $canjesPorOperacion,
                 'top_clientes' => $topClientesList,
+                'ranking_colaboradores' => $rankingColaboradores,
+                'canjes_sin_colaborador' => $canjesSinColaborador,
                 'campanas' => $campanasList,
                 'clientes' => $clientesList,
             ]);
