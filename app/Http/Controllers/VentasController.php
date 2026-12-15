@@ -136,7 +136,7 @@ class VentasController extends Controller
                 $rows = DB::connection($connectionName)->select("
                     SELECT ve.cod_tipo_prenda, COALESCE(pre.prenda, 'ALHAJA') as prenda, COALESCE(al.prestamo, 0) as prestamo, COALESCE(dv.descuento, 0) as descuento, 
                            COALESCE(dv.venta10, dv.precio - COALESCE(dv.descuento, 0)) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, COALESCE(al.kilataje, 0) as kilataje, dv.cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, COALESCE(al.kilataje, 0) as kilataje, COALESCE(al.cod_prenda, 0) as cod_prenda
                     FROM detalle_venta dv 
                     INNER JOIN ventas ve ON ve.cod_venta = dv.cod_venta
                     LEFT JOIN alhajas al ON al.cod_alhaja = dv.cod_prenda
@@ -146,7 +146,7 @@ class VentasController extends Controller
                     UNION ALL
                     SELECT ve.cod_tipo_prenda, COALESCE(pre.prenda, 'VARIOS') as prenda, COALESCE(va.prestamo, 0) as prestamo, COALESCE(dv.descuento, 0) as descuento, 
                            COALESCE(dv.venta10, dv.precio - COALESCE(dv.descuento, 0)) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, 0 as kilataje, dv.cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, 0 as kilataje, COALESCE(va.cod_prenda, 0) as cod_prenda
                     FROM detalle_venta dv 
                     INNER JOIN ventas ve ON ve.cod_venta = dv.cod_venta
                     LEFT JOIN varios va ON va.cod_varios = dv.cod_prenda
@@ -156,7 +156,7 @@ class VentasController extends Controller
                     UNION ALL
                     SELECT ve.cod_tipo_prenda, COALESCE(pre.prenda, 'AUTO') as prenda, COALESCE(au.prestamo, 0) as prestamo, COALESCE(dv.descuento, 0) as descuento, 
                            COALESCE(dv.venta10, dv.precio - COALESCE(dv.descuento, 0)) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, 0 as kilataje, dv.cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, 0 as kilataje, COALESCE(au.cod_prenda, 0) as cod_prenda
                     FROM detalle_venta dv 
                     INNER JOIN ventas ve ON ve.cod_venta = dv.cod_venta
                     LEFT JOIN autos au ON au.cod_auto = dv.cod_prenda
@@ -166,7 +166,7 @@ class VentasController extends Controller
                     UNION ALL   
                     SELECT ap.cod_tipo_prenda, COALESCE(pre.prenda, 'ALHAJA') as prenda, COALESCE(al.prestamo, 0) as prestamo, COALESCE(da.descuento, 0) as descuento, 
                            COALESCE(al.precio, apg.monto, ap.total, 0) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, COALESCE(al.kilataje, 0) as kilataje, da.cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, COALESCE(al.kilataje, 0) as kilataje, COALESCE(al.cod_prenda, 0) as cod_prenda
                     FROM apartado_pagos apg 
                     INNER JOIN apartados ap ON ap.cod_apartado = apg.cod_apartado 
                     INNER JOIN detalle_apartado da ON da.cod_apartado = ap.cod_apartado
@@ -177,7 +177,7 @@ class VentasController extends Controller
                     UNION ALL
                     SELECT ap.cod_tipo_prenda, COALESCE(pre.prenda, 'AUTO') as prenda, COALESCE(au.prestamo, 0) as prestamo, COALESCE(da.descuento, 0) as descuento, 
                            COALESCE(au.precio, apg.monto, ap.total, 0) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, 0 as kilataje, da.cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, 0 as kilataje, COALESCE(au.cod_prenda, 0) as cod_prenda
                     FROM apartado_pagos apg 
                     INNER JOIN apartados ap ON ap.cod_apartado = apg.cod_apartado 
                     INNER JOIN detalle_apartado da ON da.cod_apartado = ap.cod_apartado
@@ -188,7 +188,7 @@ class VentasController extends Controller
                     UNION ALL
                     SELECT ap.cod_tipo_prenda, COALESCE(pre.prenda, 'VARIOS') as prenda, COALESCE(va.prestamo, 0) as prestamo, COALESCE(da.descuento, 0) as descuento, 
                            COALESCE(va.precio, apg.monto, ap.total, 0) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, 0 as kilataje, da.cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, 0 as kilataje, COALESCE(va.cod_prenda, 0) as cod_prenda
                     FROM apartado_pagos apg 
                     INNER JOIN apartados ap ON ap.cod_apartado = apg.cod_apartado
                     INNER JOIN detalle_apartado da ON da.cod_apartado = ap.cod_apartado
@@ -297,6 +297,7 @@ class VentasController extends Controller
                     $prendaItem = [
                         'nombre' => $nombrePrenda,
                         'cod_prenda' => $r->cod_prenda,
+                        'cod_tipo_prenda' => (int) $r->cod_tipo_prenda,
                         'cantidad' => 0,
                         'ventas' => 0,
                         'utilidad' => 0,
@@ -451,23 +452,24 @@ class VentasController extends Controller
     public function topMarcas(Request $request)
     {
         $codPrenda = $request->input('cod_prenda');
-        $fechaInicio = $request->input('fecha_inicio', now()->startOfMonth()->toDateString()) . ' 00:00:00';
-        $fechaFinQuery = $request->input('fecha_fin', now()->toDateString()) . ' 23:59:59';
+        $prendaNombre = trim((string) $request->input('prenda_nombre', ''));
+        $codTipoPrenda = (int) $request->input('cod_tipo_prenda', 0);
+        $fechaInicioRaw = $request->input('fecha_inicio', now()->startOfMonth()->toDateString());
+        $fechaFinRaw = $request->input('fecha_fin', now()->toDateString());
+        $fechaInicio = \Carbon\Carbon::parse($fechaInicioRaw)->startOfDay()->toDateTimeString();
+        $fechaFinQuery = \Carbon\Carbon::parse($fechaFinRaw)->endOfDay()->toDateTimeString();
         $sucursalId = $request->input('sucursal_id');
+        $regionalUserId = $request->input('regional_user_id');
 
-        $idsQueFuncionan = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19];
-        $sucursales = Sucursal::whereNotNull('id_valora_mas')
-            ->whereIn('id_valora_mas', $idsQueFuncionan)
-            ->get();
-
-        if ($sucursalId && in_array((int)$sucursalId, $idsQueFuncionan)) {
-            $sucursalesSeleccionadas = $sucursales->where('id_valora_mas', $sucursalId);
-        } else {
-            $sucursalesSeleccionadas = $sucursales;
+        $sucursalesSeleccionadas = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
+        if ($sucursalId) {
+            $sucursalesSeleccionadas = $sucursalesSeleccionadas->where('id_valora_mas', $sucursalId);
         }
 
         $baseConfig = Config::get('database.connections.mysql');
         $rankingsMarcas = [];
+        $usarNombre = $prendaNombre !== '';
+        $esMetal = ($codTipoPrenda === 1);
 
         foreach ($sucursalesSeleccionadas as $sucursal) {
             $dbName = 'sistema_prendario_' . $sucursal->id_valora_mas;
@@ -483,86 +485,200 @@ class VentasController extends Controller
                     throw new \Exception("Base MySQL configuration not found.");
                 }
 
+                if ($esMetal) {
+                    $condAlhaja1 = $usarNombre
+                        ? "(UPPER(TRIM(COALESCE(NULLIF(TRIM(pre.prenda), ''), 'ALHAJA'))) = UPPER(TRIM(:prendaNombre1))" . (!empty($codPrenda) ? " OR al.cod_prenda = :codPrenda1" : "") . ")"
+                        : "al.cod_prenda = :codPrenda1";
+                    $condAlhaja2 = $usarNombre
+                        ? "(UPPER(TRIM(COALESCE(NULLIF(TRIM(pre.prenda), ''), 'ALHAJA'))) = UPPER(TRIM(:prendaNombre2))" . (!empty($codPrenda) ? " OR al.cod_prenda = :codPrenda2" : "") . ")"
+                        : "al.cod_prenda = :codPrenda2";
+
+                    $bindingsMetal = [
+                        ':fIni1' => $fechaInicio, ':fFin1' => $fechaFinQuery,
+                        ':fIni2' => $fechaInicio, ':fFin2' => $fechaFinQuery,
+                    ];
+                    if ($usarNombre) {
+                        $bindingsMetal[':prendaNombre1'] = $prendaNombre;
+                        $bindingsMetal[':prendaNombre2'] = $prendaNombre;
+                    }
+                    if (!empty($codPrenda) || !$usarNombre) {
+                        $bindingsMetal[':codPrenda1'] = $codPrenda;
+                        $bindingsMetal[':codPrenda2'] = $codPrenda;
+                    }
+
+                    $topKilatajeQ = DB::connection($connectionName)->select("
+                        SELECT t.kilataje, SUM(t.total_movs) as total_movs, SUM(t.monto) as monto
+                        FROM (
+                            SELECT COALESCE(al.kilataje, 0) as kilataje,
+                                   COUNT(dv.cod_prenda) as total_movs,
+                                   SUM(COALESCE(dv.venta10, dv.precio - COALESCE(dv.descuento, 0))) as monto
+                            FROM detalle_venta dv
+                            INNER JOIN ventas ve ON ve.cod_venta = dv.cod_venta
+                            LEFT JOIN alhajas al ON al.cod_alhaja = dv.cod_prenda
+                            LEFT JOIN prendas pre ON pre.cod_prenda = al.cod_prenda
+                            WHERE ve.f_cancela IS NULL
+                              AND COALESCE(dv.activo, 1) = 1
+                              AND ve.cod_tipo_prenda = 1
+                              AND {$condAlhaja1}
+                              AND ve.f_venta BETWEEN :fIni1 AND :fFin1
+                            GROUP BY COALESCE(al.kilataje, 0)
+
+                            UNION ALL
+
+                            SELECT COALESCE(al.kilataje, 0) as kilataje,
+                                   COUNT(da.cod_prenda) as total_movs,
+                                   SUM(COALESCE(al.precio, apg.monto, ap.total, 0)) as monto
+                            FROM apartado_pagos apg
+                            INNER JOIN apartados ap ON ap.cod_apartado = apg.cod_apartado
+                            INNER JOIN detalle_apartado da ON da.cod_apartado = ap.cod_apartado
+                            LEFT JOIN alhajas al ON al.cod_alhaja = da.cod_prenda
+                            LEFT JOIN prendas pre ON pre.cod_prenda = al.cod_prenda
+                            INNER JOIN movimientos mo ON mo.cod_movimiento = apg.cod_movimiento
+                            WHERE mo.cod_tipo_movimiento = 12
+                              AND apg.f_cancela IS NULL
+                              AND ap.cod_tipo_prenda = 1
+                              AND {$condAlhaja2}
+                              AND apg.f_pago BETWEEN :fIni2 AND :fFin2
+                            GROUP BY COALESCE(al.kilataje, 0)
+                        ) as t
+                        GROUP BY t.kilataje
+                        ORDER BY total_movs DESC
+                    ", $bindingsMetal);
+
+                    foreach ($topKilatajeQ as $row) {
+                        $k = (int) round((float) ($row->kilataje ?? 0));
+                        if ($k >= 8 && $k <= 26) {
+                            $label = "ORO {$k}K";
+                        } elseif ($k >= 500 && $k <= 999) {
+                            $label = "PLATA {$k}";
+                        } elseif ($k > 0) {
+                            $label = "{$k}K";
+                        } else {
+                            $label = 'SIN KILATAJE';
+                        }
+
+                        if (!isset($rankingsMarcas[$label])) {
+                            $rankingsMarcas[$label] = ['marca' => $label, 'total' => 0, 'monto' => 0];
+                        }
+                        $rankingsMarcas[$label]['total'] += (int) $row->total_movs;
+                        $rankingsMarcas[$label]['monto'] += (float) $row->monto;
+                    }
+
+                    continue;
+                }
+
+                $condVarios = $usarNombre
+                    ? '(va.cod_prenda = :codPrenda1 OR UPPER(TRIM(pre.prenda)) = UPPER(TRIM(:prendaNombre1)))'
+                    : 'va.cod_prenda = :codPrenda1';
+                $condAutos = $usarNombre
+                    ? '(au.cod_prenda = :codPrenda2 OR UPPER(TRIM(pre.prenda)) = UPPER(TRIM(:prendaNombre2)))'
+                    : 'au.cod_prenda = :codPrenda2';
+                $condApVarios = $usarNombre
+                    ? '(va.cod_prenda = :codPrenda3 OR UPPER(TRIM(pre.prenda)) = UPPER(TRIM(:prendaNombre3)))'
+                    : 'va.cod_prenda = :codPrenda3';
+                $condApAutos = $usarNombre
+                    ? '(au.cod_prenda = :codPrenda4 OR UPPER(TRIM(pre.prenda)) = UPPER(TRIM(:prendaNombre4)))'
+                    : 'au.cod_prenda = :codPrenda4';
+                $condCredVarios = $usarNombre
+                    ? '(va.cod_prenda = :codPrenda5 OR UPPER(TRIM(pre.prenda)) = UPPER(TRIM(:prendaNombre5)))'
+                    : 'va.cod_prenda = :codPrenda5';
+
+                $bindings = [
+                    ':codPrenda1' => $codPrenda, ':fIni1' => $fechaInicio, ':fFin1' => $fechaFinQuery,
+                    ':codPrenda2' => $codPrenda, ':fIni2' => $fechaInicio, ':fFin2' => $fechaFinQuery,
+                    ':codPrenda3' => $codPrenda, ':fIni3' => $fechaInicio, ':fFin3' => $fechaFinQuery,
+                    ':codPrenda4' => $codPrenda, ':fIni4' => $fechaInicio, ':fFin4' => $fechaFinQuery,
+                    ':codPrenda5' => $codPrenda, ':fIni5' => $fechaInicio, ':fFin5' => $fechaFinQuery,
+                ];
+                if ($usarNombre) {
+                    $bindings[':prendaNombre1'] = $prendaNombre;
+                    $bindings[':prendaNombre2'] = $prendaNombre;
+                    $bindings[':prendaNombre3'] = $prendaNombre;
+                    $bindings[':prendaNombre4'] = $prendaNombre;
+                    $bindings[':prendaNombre5'] = $prendaNombre;
+                }
+
                 $topMarcasQ = DB::connection($connectionName)->select("
-                    SELECT mar.marca, SUM(t.total_movs) as total_movs, SUM(t.monto) as monto
+                    SELECT UPPER(TRIM(mar.marca)) as marca, SUM(t.total_movs) as total_movs, SUM(t.monto) as monto
                     FROM (
-                        SELECT va.cod_marca, COUNT(DISTINCT ve.cod_venta) as total_movs, SUM(dv.venta10) as monto
+                        SELECT va.cod_marca, COUNT(dv.cod_prenda) as total_movs, SUM(COALESCE(dv.venta10, dv.precio - COALESCE(dv.descuento, 0))) as monto
                         FROM detalle_venta dv 
                         INNER JOIN ventas ve ON ve.cod_venta = dv.cod_venta
                         INNER JOIN varios va ON va.cod_varios = dv.cod_prenda
+                        LEFT JOIN prendas pre ON pre.cod_prenda = va.cod_prenda
                         WHERE ve.f_cancela IS NULL 
+                          AND COALESCE(dv.activo, 1) = 1
                           AND ve.cod_tipo_prenda = 3 
-                          AND va.cod_prenda = :codPrenda1
+                          AND {$condVarios}
                           AND ve.f_venta BETWEEN :fIni1 AND :fFin1
                         GROUP BY va.cod_marca
 
                         UNION ALL
 
-                        SELECT au.cod_marca, COUNT(DISTINCT ve.cod_venta) as total_movs, SUM(dv.venta10) as monto
+                        SELECT au.cod_marca, COUNT(dv.cod_prenda) as total_movs, SUM(COALESCE(dv.venta10, dv.precio - COALESCE(dv.descuento, 0))) as monto
                         FROM detalle_venta dv 
                         INNER JOIN ventas ve ON ve.cod_venta = dv.cod_venta
                         INNER JOIN autos au ON au.cod_auto = dv.cod_prenda
+                        LEFT JOIN prendas pre ON pre.cod_prenda = au.cod_prenda
                         WHERE ve.f_cancela IS NULL 
+                          AND COALESCE(dv.activo, 1) = 1
                           AND ve.cod_tipo_prenda = 2 
-                          AND au.cod_prenda = :codPrenda2
+                          AND {$condAutos}
                           AND ve.f_venta BETWEEN :fIni2 AND :fFin2
                         GROUP BY au.cod_marca
 
                         UNION ALL
 
-                        SELECT va.cod_marca, COUNT(DISTINCT ap.cod_apartado) as total_movs, SUM(da.precio) as monto
+                        SELECT va.cod_marca, COUNT(da.cod_prenda) as total_movs, SUM(COALESCE(va.precio, apg.monto, ap.total, 0)) as monto
                         FROM apartado_pagos apg 
                         INNER JOIN apartados ap ON ap.cod_apartado = apg.cod_apartado 
                         INNER JOIN detalle_apartado da ON da.cod_apartado = ap.cod_apartado
                         INNER JOIN varios va ON va.cod_varios = da.cod_prenda
+                        LEFT JOIN prendas pre ON pre.cod_prenda = va.cod_prenda
                         INNER JOIN movimientos mo ON mo.cod_movimiento = apg.cod_movimiento
                         WHERE mo.cod_tipo_movimiento = 12 
                           AND apg.f_cancela IS NULL 
                           AND ap.cod_tipo_prenda = 3 
-                          AND va.cod_prenda = :codPrenda3
+                          AND {$condApVarios}
                           AND apg.f_pago BETWEEN :fIni3 AND :fFin3
                         GROUP BY va.cod_marca
 
                         UNION ALL
 
-                        SELECT au.cod_marca, COUNT(DISTINCT ap.cod_apartado) as total_movs, SUM(da.precio) as monto
+                        SELECT au.cod_marca, COUNT(da.cod_prenda) as total_movs, SUM(COALESCE(au.precio, apg.monto, ap.total, 0)) as monto
                         FROM apartado_pagos apg 
                         INNER JOIN apartados ap ON ap.cod_apartado = apg.cod_apartado 
                         INNER JOIN detalle_apartado da ON da.cod_apartado = ap.cod_apartado 
                         INNER JOIN autos au ON au.cod_auto = da.cod_prenda
+                        LEFT JOIN prendas pre ON pre.cod_prenda = au.cod_prenda
                         INNER JOIN movimientos mo ON mo.cod_movimiento = apg.cod_movimiento
                         WHERE mo.cod_tipo_movimiento = 12 
                           AND apg.f_cancela IS NULL 
                           AND ap.cod_tipo_prenda = 2 
-                          AND au.cod_prenda = :codPrenda4
+                          AND {$condApAutos}
                           AND apg.f_pago BETWEEN :fIni4 AND :fFin4
                         GROUP BY au.cod_marca
 
                         UNION ALL
 
-                        SELECT va.cod_marca, COUNT(DISTINCT mo.cod_movimiento) as total_movs, SUM(op.monto_total) as monto
+                        SELECT va.cod_marca, COUNT(DISTINCT mo.cod_movimiento) as total_movs, SUM(COALESCE(op.monto_total, 0)) as monto
                         FROM movimientos mo
                         INNER JOIN creditos op ON op.cod_credito = mo.cod_contrato
                         INNER JOIN varios va ON va.cod_varios = op.cod_varios
+                        LEFT JOIN prendas pre ON pre.cod_prenda = va.cod_prenda
                         WHERE mo.cod_estatus IN (1,2) 
                           AND mo.cod_tipo_movimiento = 21 
-                          AND va.cod_prenda = :codPrenda5
+                          AND {$condCredVarios}
                           AND mo.f_alta BETWEEN :fIni5 AND :fFin5
                         GROUP BY va.cod_marca
                     ) as t
                     INNER JOIN marcas mar ON mar.cod_marca = t.cod_marca
-                    GROUP BY mar.marca
+                    GROUP BY UPPER(TRIM(mar.marca))
                     ORDER BY total_movs DESC
-                ", [
-                    ':codPrenda1' => $codPrenda, ':fIni1' => $fechaInicio, ':fFin1' => $fechaFinQuery,
-                    ':codPrenda2' => $codPrenda, ':fIni2' => $fechaInicio, ':fFin2' => $fechaFinQuery,
-                    ':codPrenda3' => $codPrenda, ':fIni3' => $fechaInicio, ':fFin3' => $fechaFinQuery,
-                    ':codPrenda4' => $codPrenda, ':fIni4' => $fechaInicio, ':fFin4' => $fechaFinQuery,
-                    ':codPrenda5' => $codPrenda, ':fIni5' => $fechaInicio, ':fFin5' => $fechaFinQuery
-                ]);
+                ", $bindings);
 
                 foreach ($topMarcasQ as $row) {
-                    $key = $row->marca;
+                    $key = $row->marca ?: 'SIN MARCA';
                     if (!isset($rankingsMarcas[$key])) {
                         $rankingsMarcas[$key] = ['marca' => $key, 'total' => 0, 'monto' => 0];
                     }
@@ -577,8 +693,11 @@ class VentasController extends Controller
         }
 
         // Ordenar y limitar al top 10
-        usort($rankingsMarcas, function($a, $b) { return $b['total'] <=> $a['total']; });
-        $rankingsMarcas = array_slice($rankingsMarcas, 0, 10);
+        usort($rankingsMarcas, function($a, $b) {
+            $cmp = $b['total'] <=> $a['total'];
+            return $cmp !== 0 ? $cmp : ($b['monto'] <=> $a['monto']);
+        });
+        $rankingsMarcas = array_slice(array_values($rankingsMarcas), 0, 10);
 
         return response()->json($rankingsMarcas);
     }

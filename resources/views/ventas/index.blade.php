@@ -572,7 +572,7 @@
                         <table class="table table-hover align-middle mb-0">
                             <thead class="table-light">
                                 <tr>
-                                    <th class="text-uppercase text-muted small fw-bold">Marca</th>
+                                    <th class="text-uppercase text-muted small fw-bold" id="modal-col-label">Marca</th>
                                     <th class="text-uppercase text-muted small fw-bold text-center">Operaciones</th>
                                     <th class="text-uppercase text-muted small fw-bold text-end">Monto Total</th>
                                 </tr>
@@ -863,9 +863,10 @@
                     itemsArray.forEach(item => {
                         const tr = document.createElement('tr');
                         const codPrenda = item.cod_prenda;
-                        if (codPrenda) {
+                        const tipoPrenda = Number(item.cod_tipo_prenda || 0);
+                        if (codPrenda || item.nombre) {
                             tr.className = 'cursor-pointer';
-                            tr.title = 'Haz clic para ver marcas';
+                            tr.title = tipoPrenda === 1 ? 'Haz clic para ver kilatajes' : 'Haz clic para ver marcas';
                             tr.innerHTML = `
                                 <td class="ps-3 py-2 fw-bold text-dark small">
                                     <i class="bi bi-info-circle text-primary me-1"></i> ${escapeHtml(item.nombre)}
@@ -874,7 +875,7 @@
                                 <td class="pe-3 py-2 text-end fw-bold text-dark small">${(item.margen_prc || 0).toFixed(1)}%</td>
                             `;
                             tr.addEventListener('click', function() {
-                                mostrarMarcas(codPrenda, item.nombre);
+                                mostrarMarcas(codPrenda, item.nombre, tipoPrenda);
                             });
                         } else {
                             tr.innerHTML = `
@@ -898,9 +899,10 @@
                     itemsArray.forEach(item => {
                         const tr = document.createElement('tr');
                         const codPrenda = item.cod_prenda;
-                        if (codPrenda) {
+                        const tipoPrenda = Number(item.cod_tipo_prenda || (containerId === 'top-articulos-metal' ? 1 : 0));
+                        if (codPrenda || item.nombre) {
                             tr.className = 'cursor-pointer';
-                            tr.title = 'Haz clic para ver marcas';
+                            tr.title = tipoPrenda === 1 ? 'Haz clic para ver kilatajes' : 'Haz clic para ver marcas';
                             tr.innerHTML = `
                                 <td class="ps-3 py-2 fw-bold text-dark small">
                                     <i class="bi bi-info-circle text-primary me-1"></i> ${escapeHtml(item.nombre)}
@@ -909,7 +911,7 @@
                                 <td class="pe-3 py-2 text-end fw-bold text-primary small">${formatter.format(item.ventas)}</td>
                             `;
                             tr.addEventListener('click', function() {
-                                mostrarMarcas(codPrenda, item.nombre);
+                                mostrarMarcas(codPrenda, item.nombre, tipoPrenda);
                             });
                         } else {
                             tr.innerHTML = `
@@ -1011,30 +1013,41 @@
                           .replace(/'/g, '&#039;');
             }
 
-            function mostrarMarcas(codPrenda, prendaNombre) {
-                if (!codPrenda) return;
+            function mostrarMarcas(codPrenda, prendaNombre, codTipoPrenda = 0) {
+                if (!codPrenda && !prendaNombre) return;
                 const modalElement = document.getElementById('modalMarcas');
                 const tbody = document.getElementById('tbody-marcas-top');
                 const subtitle = document.getElementById('modal-subtitle');
                 const label = document.getElementById('modalMarcasLabel');
+                const colLabel = document.getElementById('modal-col-label');
+                const esMetal = Number(codTipoPrenda) === 1;
                 
                 if (!modalElement || !tbody) return;
 
-                label.innerHTML = `<i class="bi bi-tag-fill me-2"></i> Top 10 Marcas: ${escapeHtml(prendaNombre)}`;
-                subtitle.innerText = `Mostrando las marcas con más operaciones de venta en el período.`;
+                label.innerHTML = esMetal
+                    ? `<i class="bi bi-gem me-2"></i> Desglose por Kilataje: ${escapeHtml(prendaNombre)}`
+                    : `<i class="bi bi-tag-fill me-2"></i> Top 10 Marcas: ${escapeHtml(prendaNombre)}`;
+                subtitle.innerText = esMetal
+                    ? `Mostrando los kilatajes con más operaciones de venta en el período.`
+                    : `Mostrando las marcas con más operaciones de venta en el período.`;
+                if (colLabel) colLabel.innerText = esMetal ? 'Kilataje' : 'Marca';
                 tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary" role="status"></div> Cargando...</td></tr>';
                 
-                // Mostrar modal
-                const modal = new bootstrap.Modal(modalElement);
+                // Mostrar modal (reutilizando instancia para evitar backdrops duplicados)
+                const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
                 modal.show();
 
-                const sucursalId = document.getElementById('sucursal_id').value;
+                const sucursalId = document.getElementById('sucursal_id')?.value || '';
+                const regionalUserId = document.getElementById('regional_user_id')?.value || '';
                 const fechaInicio = document.getElementById('fecha_inicio').value;
                 const fechaFin = document.getElementById('fecha_fin').value;
 
                 const params = new URLSearchParams({
-                    cod_prenda: codPrenda,
+                    cod_prenda: codPrenda || '',
+                    prenda_nombre: prendaNombre || '',
+                    cod_tipo_prenda: codTipoPrenda || '',
                     sucursal_id: sucursalId,
+                    regional_user_id: regionalUserId,
                     fecha_inicio: fechaInicio,
                     fecha_fin: fechaFin
                 }).toString();
@@ -1044,7 +1057,10 @@
                     .then(data => {
                         tbody.innerHTML = '';
                         if (!data || data.length === 0) {
-                            tbody.innerHTML = `<tr><td colspan="3" class="text-center text-muted py-4">No se encontraron marcas registradas para este artículo.</td></tr>`;
+                            const emptyMsg = esMetal
+                                ? 'No se encontraron kilatajes registrados para este artículo.'
+                                : 'No se encontraron marcas registradas para este artículo.';
+                            tbody.innerHTML = `<tr><td colspan="3" class="text-center text-muted py-4">${emptyMsg}</td></tr>`;
                             return;
                         }
                         data.forEach((item, index) => {
@@ -1066,8 +1082,8 @@
                         });
                     })
                     .catch(err => {
-                        console.error("Error cargando marcas:", err);
-                        tbody.innerHTML = `<tr><td colspan="3" class="text-center text-danger py-4">Error al cargar marcas</td></tr>`;
+                        console.error("Error cargando detalle:", err);
+                        tbody.innerHTML = `<tr><td colspan="3" class="text-center text-danger py-4">Error al cargar información</td></tr>`;
                     });
             }
         });
