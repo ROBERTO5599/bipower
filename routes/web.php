@@ -49,6 +49,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/ventas', [VentasController::class, 'index'])->name('ventas.index');
     Route::get('/ventas/data', [VentasController::class, 'data'])->name('ventas.data');
     Route::get('/ventas/top-marcas', [VentasController::class, 'topMarcas'])->name('ventas.top-marcas');
+    Route::get('/ventas/autorematados', [VentasController::class, 'autorematados'])->name('ventas.autorematados');
 
     Route::get('/inventario-piso', [InventarioPisoController::class, 'index'])->name('inventario-piso.index');
     Route::get('/inventario-piso/data', [InventarioPisoController::class, 'data'])->name('inventario-piso.data');

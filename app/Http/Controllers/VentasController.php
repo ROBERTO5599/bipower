@@ -701,4 +701,212 @@ class VentasController extends Controller
 
         return response()->json($rankingsMarcas);
     }
+
+    /**
+     * Reporte de Ventas con Artículos Auto Rematados (Autovaluados)
+     * Equivalente a frmVentasAutorematados / Venta.lstVentasAutorematados del sistema de escritorio.
+     */
+    public function autorematados(Request $request)
+    {
+        set_time_limit(120);
+
+        $fechaInicioRaw = $request->input('fecha_inicio', now()->startOfMonth()->toDateString());
+        $fechaFinRaw = $request->input('fecha_fin', now()->toDateString());
+        $incluirCanceladas = filter_var($request->input('incluir_canceladas', false), FILTER_VALIDATE_BOOLEAN);
+
+        $fechaIni = \Carbon\Carbon::parse($fechaInicioRaw)->startOfDay()->toDateTimeString();
+        $fechaFinExclusiva = \Carbon\Carbon::parse($fechaFinRaw)->addDay()->startOfDay()->toDateTimeString();
+
+        $sucursalId = $request->input('sucursal_id');
+        $regionalUserId = $request->input('regional_user_id');
+
+        $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
+        if ($sucursalId) {
+            $sucursales = $sucursales->where('id_valora_mas', $sucursalId);
+        }
+
+        if ($sucursales->isEmpty()) {
+            return response()->json([
+                'success' => true,
+                'resumen' => [
+                    'vigentes' => 0,
+                    'canceladas' => 0,
+                    'prestamo' => 0,
+                    'avaluo' => 0,
+                    'precio_lista' => 0,
+                    'descuento' => 0,
+                    'venta_total' => 0,
+                    'utilidad' => 0,
+                ],
+                'registros' => [],
+            ]);
+        }
+
+        // Detectar en una sola consulta qué bases de sucursal ya tienen la columna varios.autovaluado
+        $dbNames = $sucursales->map(fn($s) => 'sistema_prendario_' . $s->id_valora_mas)->values()->all();
+        $placeholders = implode(',', array_fill(0, count($dbNames), '?'));
+        $dbsConColumna = collect(DB::select(
+            "SELECT TABLE_SCHEMA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA IN ({$placeholders}) AND TABLE_NAME = 'varios' AND COLUMN_NAME = 'autovaluado'",
+            $dbNames
+        ))->pluck('TABLE_SCHEMA')->flip();
+
+        $filtroActivo = $incluirCanceladas
+            ? ''
+            : ' AND COALESCE(ve.activo, 1) = 1 AND ve.f_cancela IS NULL AND COALESCE(dv.activo, 1) = 1 ';
+
+        // Ejecutar una sola consulta UNION ALL en la conexión actual (evita abrir 14 conexiones TCP remotas)
+        $unions = [];
+        $bindings = [];
+        $sucNamesById = [];
+
+        foreach ($sucursales as $sucursal) {
+            $sId = (int) $sucursal->id_valora_mas;
+            $db = 'sistema_prendario_' . $sId;
+            if (!$dbsConColumna->has($db)) {
+                continue;
+            }
+            $sucNamesById[$sId] = $sucursal->nombre;
+
+            $unions[] = "SELECT
+                    {$sId} AS suc_id,
+                    ve.cod_venta,
+                    ve.cod_movimiento,
+                    ve.f_venta,
+                    CASE WHEN COALESCE(ve.activo, 1) = 1 AND ve.f_cancela IS NULL THEN 'VIGENTE' ELSE 'CANCELADA' END AS estatus_venta,
+                    COALESCE((
+                        SELECT c.contrato
+                        FROM `{$db}`.contratos c
+                        WHERE (c.cod_seguimiento = va.cod_contrato OR c.cod_contrato = va.cod_contrato)
+                        ORDER BY c.cod_contrato DESC
+                        LIMIT 1
+                    ), 0) AS contrato,
+                    va.cod_varios,
+                    COALESCE(va.codigo, '') AS codigo,
+                    COALESCE(pr.prenda, '') AS prenda,
+                    COALESCE(ma.marca, '') AS marca,
+                    COALESCE(va.modelo, '') AS modelo,
+                    COALESCE(va.nserie, '') AS nserie,
+                    TRIM(CONCAT(COALESCE(cl.nombre, ''), ' ', COALESCE(cl.a_paterno, ''), ' ', COALESCE(cl.a_materno, ''))) AS cliente,
+                    COALESCE(NULLIF(TRIM(u.nombre), ''), COALESCE(u.usuario, '')) AS vendedor,
+                    COALESCE(tp.tipo_pago, '') AS tipo_pago,
+                    COALESCE(va.prestamo, 0) AS prestamo,
+                    COALESCE(va.avaluo, 0) AS avaluo,
+                    COALESCE(dv.precio, 0) AS precio_lista,
+                    COALESCE(dv.descuento, 0) AS descuento,
+                    COALESCE(dv.venta10, dv.precio - COALESCE(dv.descuento, 0), 0) AS venta_total,
+                    va.p_venta,
+                    ve.f_cancela,
+                    COALESCE(va.observaciones, '') AS observaciones
+                FROM `{$db}`.ventas ve
+                INNER JOIN `{$db}`.detalle_venta dv ON dv.cod_venta = ve.cod_venta
+                INNER JOIN `{$db}`.varios va ON va.cod_varios = dv.cod_prenda
+                LEFT JOIN `{$db}`.prendas pr ON pr.cod_prenda = va.cod_prenda
+                LEFT JOIN `{$db}`.marcas ma ON ma.cod_marca = va.cod_marca
+                LEFT JOIN `{$db}`.clientes cl ON cl.cod_cliente = ve.cod_cliente
+                LEFT JOIN `{$db}`.usuarios u ON u.cod_usuario = ve.cod_usuario
+                LEFT JOIN `{$db}`.movimientos mo ON mo.cod_movimiento = ve.cod_movimiento
+                LEFT JOIN `{$db}`.tipo_pago tp ON tp.cod_tipo_pago = mo.cod_tipo_pago
+                WHERE ve.cod_tipo_prenda = 3
+                  AND COALESCE(va.autovaluado, 0) = 1
+                  AND ve.f_venta >= ?
+                  AND ve.f_venta < ?
+                  {$filtroActivo}";
+            $bindings[] = $fechaIni;
+            $bindings[] = $fechaFinExclusiva;
+        }
+
+        $registros = [];
+        if (!empty($unions)) {
+            try {
+                $rows = DB::select(implode(" UNION ALL ", $unions), $bindings);
+                foreach ($rows as $r) {
+                    $prestamo = round((float) $r->prestamo, 2);
+                    $avaluo = round((float) $r->avaluo, 2);
+                    $precioLista = round((float) $r->precio_lista, 2);
+                    $descuento = round((float) $r->descuento, 2);
+                    $ventaTotal = round((float) $r->venta_total, 2);
+
+                    $registros[] = [
+                        'sucursal' => $sucNamesById[(int) $r->suc_id] ?? ('Sucursal ' . $r->suc_id),
+                        'cod_venta' => (int) $r->cod_venta,
+                        'cod_movimiento' => (int) $r->cod_movimiento,
+                        'f_venta' => $r->f_venta ? \Carbon\Carbon::parse($r->f_venta)->format('d/m/Y') : '-',
+                        'f_venta_sort' => (string) ($r->f_venta ?? ''),
+                        'estatus_venta' => $r->estatus_venta,
+                        'contrato' => (int) $r->contrato,
+                        'cod_varios' => (int) $r->cod_varios,
+                        'codigo' => trim((string) $r->codigo),
+                        'prenda' => trim((string) $r->prenda),
+                        'marca' => trim((string) $r->marca),
+                        'modelo' => trim((string) $r->modelo),
+                        'nserie' => trim((string) $r->nserie),
+                        'cliente' => preg_replace('/\s+/', ' ', trim((string) $r->cliente)),
+                        'vendedor' => trim((string) $r->vendedor),
+                        'tipo_pago' => trim((string) $r->tipo_pago),
+                        'prestamo' => $prestamo,
+                        'avaluo' => $avaluo,
+                        'precio_lista' => $precioLista,
+                        'descuento' => $descuento,
+                        'venta_total' => $ventaTotal,
+                        'utilidad' => round($ventaTotal - $prestamo, 2),
+                        'p_venta' => $r->p_venta ? \Carbon\Carbon::parse($r->p_venta)->format('d/m/Y') : '-',
+                        'f_cancela' => $r->f_cancela ? \Carbon\Carbon::parse($r->f_cancela)->format('d/m/Y') : '-',
+                        'observaciones' => trim((string) $r->observaciones),
+                    ];
+                }
+            } catch (\Exception $e) {
+                Log::error("Error ventas autorematados UNION ALL: " . $e->getMessage());
+                return response()->json([
+                    'success' => false,
+                    'error' => $e->getMessage(),
+                    'registros' => [],
+                ], 500);
+            }
+        }
+
+        usort($registros, function ($a, $b) {
+            $cmp = strcmp($b['f_venta_sort'], $a['f_venta_sort']);
+            if ($cmp !== 0) return $cmp;
+            $cmp = $b['cod_venta'] <=> $a['cod_venta'];
+            return $cmp !== 0 ? $cmp : ($b['cod_varios'] <=> $a['cod_varios']);
+        });
+
+        $vigentes = 0;
+        $canceladas = 0;
+        $sumPrestamo = 0.0;
+        $sumAvaluo = 0.0;
+        $sumPrecioLista = 0.0;
+        $sumDescuento = 0.0;
+        $sumVentaTotal = 0.0;
+
+        foreach ($registros as &$reg) {
+            unset($reg['f_venta_sort']);
+            if (strtoupper($reg['estatus_venta']) === 'VIGENTE') {
+                $vigentes++;
+                $sumPrestamo += $reg['prestamo'];
+                $sumAvaluo += $reg['avaluo'];
+                $sumPrecioLista += $reg['precio_lista'];
+                $sumDescuento += $reg['descuento'];
+                $sumVentaTotal += $reg['venta_total'];
+            } else {
+                $canceladas++;
+            }
+        }
+        unset($reg);
+
+        return response()->json([
+            'success' => true,
+            'resumen' => [
+                'vigentes' => $vigentes,
+                'canceladas' => $canceladas,
+                'prestamo' => round($sumPrestamo, 2),
+                'avaluo' => round($sumAvaluo, 2),
+                'precio_lista' => round($sumPrecioLista, 2),
+                'descuento' => round($sumDescuento, 2),
+                'venta_total' => round($sumVentaTotal, 2),
+                'utilidad' => round($sumVentaTotal - $sumPrestamo, 2),
+            ],
+            'registros' => $registros,
+        ]);
+    }
 }

@@ -20,6 +20,7 @@ class EnsureUserHasPbiRole
         'ventas.index' => 4,
         'ventas.data' => 4,
         'ventas.top-marcas' => 4,
+        'ventas.autorematados' => 4,
         'inventario-piso.index' => 5,
         'inventario-piso.data' => 5,
         'inventario-piso.top-marcas' => 5,

@@ -78,6 +78,50 @@
             border-bottom: 1px dotted #6c757d;
             cursor: help;
         }
+
+        .table-autorematados thead th {
+            background-color: #f8fafc;
+            color: #475569;
+            font-size: 0.72rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.04em;
+            white-space: nowrap;
+            padding: 0.72rem 0.85rem;
+            border-bottom: 2px solid #e2e8f0;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+
+        .table-autorematados tbody td,
+        .table-autorematados tfoot td {
+            font-size: 0.82rem;
+            padding: 0.65rem 0.85rem;
+            vertical-align: middle;
+        }
+
+        .table-autorematados tbody tr.row-cancelada {
+            background-color: #ffe8e8 !important;
+            color: #8b0000 !important;
+        }
+
+        .table-autorematados tbody tr.row-cancelada td {
+            color: #8b0000 !important;
+        }
+
+        .num-cell {
+            font-variant-numeric: tabular-nums;
+            white-space: nowrap;
+        }
+
+        .obs-truncate {
+            max-width: 220px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: block;
+        }
     </style>
 @endsection
 
@@ -92,10 +136,16 @@
     </div>
 
     <div class="container-fluid p-4" id="dashboard-content" style="display: none;">
-        <div class="row mb-4">
-            <div class="col-12">
-                <h4 class="title fw-bold text-dark">Análisis de Ventas, Descuentos y Medios de Pago</h4>
-                <p class="text-muted">Desempeño de ventas de piso, rentabilidad y métodos de cobro</p>
+        <div class="row mb-4 align-items-center">
+            <div class="col-12 col-md-8">
+                <h4 class="title fw-bold text-dark mb-1">Análisis de Ventas, Descuentos y Medios de Pago</h4>
+                <p class="text-muted mb-0">Desempeño de ventas de piso, rentabilidad y métodos de cobro</p>
+            </div>
+            <div class="col-12 col-md-4 text-md-end mt-2 mt-md-0">
+                <a href="#seccion-ventas-autorematados" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
+                    <i class="bi bi-stars me-1"></i> Ventas Auto Rematados
+                    <span class="badge bg-primary text-white ms-1 rounded-pill" id="badge-shortcut-autorematados">0</span>
+                </a>
             </div>
         </div>
 
@@ -552,6 +602,116 @@
                 </div>
             </div>
         </div>
+
+        <!-- 5. REPORTE DE VENTAS CON ARTÍCULOS AUTO REMATADOS (AUTOVALUADOS) -->
+        <div class="row mb-4" id="seccion-ventas-autorematados">
+            <div class="col-12">
+                <div class="card shadow-sm border-0 rounded-3 border-top border-primary border-3">
+                    <div class="card-header bg-white border-bottom py-3 px-4">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                            <div>
+                                <span class="badge bg-primary bg-opacity-10 text-primary me-2">
+                                    <i class="bi bi-stars me-1"></i>Autovaluados
+                                </span>
+                                <h5 class="fw-bold text-dark d-inline mb-0">Reporte de Ventas con Artículos Auto Rematados</h5>
+                                <div class="text-muted small mt-1">Ventas de artículos de Varios marcados como auto-rematados (autovaluados) en el periodo filtrado</div>
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <div class="form-check form-switch mb-0 me-2">
+                                    <input class="form-check-input cursor-pointer" type="checkbox" id="chk-incluir-canceladas">
+                                    <label class="form-check-label small fw-semibold text-muted cursor-pointer" for="chk-incluir-canceladas">
+                                        Incluir canceladas
+                                    </label>
+                                </div>
+                                <div class="input-group input-group-sm" style="width: 240px;">
+                                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" class="form-control" id="buscador-autorematados" placeholder="Buscar prenda, marca, cliente...">
+                                </div>
+                                <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="btn-exportar-autorematados-csv">
+                                    <i class="bi bi-file-earmark-excel me-1"></i> Exportar Excel
+                                </button>
+                            </div>
+                        </div>
+
+                        <!-- Mini KPIs Resumen (Vigentes) -->
+                        <div class="row g-2">
+                            <div class="col-6 col-md-4 col-xl-2">
+                                <div class="p-2 px-3 rounded-3 bg-light border">
+                                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Artículos Vigentes</small>
+                                    <span class="fw-bold text-dark fs-6 num-cell" id="auto-res-vigentes">0</span>
+                                    <small class="text-danger ms-1 d-none" id="auto-res-canceladas-badge"></small>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-4 col-xl-2">
+                                <div class="p-2 px-3 rounded-3 bg-light border">
+                                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Préstamo</small>
+                                    <span class="fw-bold text-dark fs-6 num-cell" id="auto-res-prestamo">$0.00</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-4 col-xl-2">
+                                <div class="p-2 px-3 rounded-3 bg-light border">
+                                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Avalúo</small>
+                                    <span class="fw-bold text-secondary fs-6 num-cell" id="auto-res-avaluo">$0.00</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-4 col-xl-2">
+                                <div class="p-2 px-3 rounded-3 bg-light border">
+                                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Precio Lista</small>
+                                    <span class="fw-bold text-dark fs-6 num-cell" id="auto-res-precio-lista">$0.00</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-4 col-xl-2">
+                                <div class="p-2 px-3 rounded-3 bg-light border">
+                                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Descuento</small>
+                                    <span class="fw-bold text-danger fs-6 num-cell" id="auto-res-descuento">$0.00</span>
+                                </div>
+                            </div>
+                            <div class="col-6 col-md-4 col-xl-2">
+                                <div class="p-2 px-3 rounded-3 bg-success bg-opacity-10 border border-success border-opacity-25">
+                                    <small class="text-success text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Total Vendido</small>
+                                    <span class="fw-bold text-success fs-6 num-cell" id="auto-res-vendido">$0.00</span>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+
+                    <div class="card-body p-0">
+                        <div class="table-responsive" style="max-height: 460px; overflow-y: auto;">
+                            <table class="table table-hover table-autorematados mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Sucursal</th>
+                                        <th>Venta / Contrato</th>
+                                        <th class="text-center">Fecha / Estatus</th>
+                                        <th>Artículo / Código</th>
+                                        <th>Cliente / Vendedor</th>
+                                        <th class="text-end">Préstamo / Avalúo</th>
+                                        <th class="text-end">Lista / Desc.</th>
+                                        <th class="text-end">Total Vendido</th>
+                                        <th class="text-center">Auto-Remate</th>
+                                        <th>Observaciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-ventas-autorematados">
+                                    <tr>
+                                        <td colspan="10" class="text-center text-muted py-4">Cargando ventas de artículos auto rematados...</td>
+                                    </tr>
+                                </tbody>
+                                <tfoot class="table-light fw-bold d-none" id="tfoot-ventas-autorematados">
+                                    <tr>
+                                        <td colspan="5" class="text-end text-uppercase small text-muted">Totales Vigentes (filtrados):</td>
+                                        <td class="text-end num-cell" id="auto-foot-prestamo">$0.00</td>
+                                        <td class="text-end num-cell" id="auto-foot-lista">$0.00</td>
+                                        <td class="text-end text-success num-cell" id="auto-foot-vendido">$0.00</td>
+                                        <td colspan="2" class="small text-muted num-cell" id="auto-foot-count">0 art.</td>
+                                    </tr>
+                                </tfoot>
+                            </table>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
     </div>
 
     <!-- Modal de Marcas -->
@@ -605,6 +765,7 @@
             const overlay = document.getElementById('loading-overlay');
             const dashboard = document.getElementById('dashboard-content');
             const form = document.getElementById('filter-form');
+            let autorematadosCache = [];
 
             loadData();
 
@@ -612,6 +773,219 @@
                 e.preventDefault();
                 loadData();
             });
+
+            const chkIncluirCanceladas = document.getElementById('chk-incluir-canceladas');
+            if (chkIncluirCanceladas) {
+                chkIncluirCanceladas.addEventListener('change', loadAutorematados);
+            }
+
+            const buscadorAutorematados = document.getElementById('buscador-autorematados');
+            if (buscadorAutorematados) {
+                buscadorAutorematados.addEventListener('input', renderAutorematados);
+            }
+
+            const btnExportAuto = document.getElementById('btn-exportar-autorematados-csv');
+            if (btnExportAuto) {
+                btnExportAuto.addEventListener('click', exportarAutorematadosCsv);
+            }
+
+            function loadAutorematados() {
+                const tbody = document.getElementById('tbody-ventas-autorematados');
+                if (tbody) {
+                    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>Cargando artículos auto rematados...</td></tr>';
+                }
+
+                const formData = new FormData(form);
+                if (chkIncluirCanceladas && chkIncluirCanceladas.checked) {
+                    formData.set('incluir_canceladas', '1');
+                }
+                const params = new URLSearchParams(formData).toString();
+
+                fetch(`{{ route('ventas.autorematados') }}?${params}`, {
+                    headers: {
+                        'X-Requested-With': 'XMLHttpRequest',
+                        'Accept': 'application/json'
+                    }
+                })
+                    .then(res => {
+                        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+                        return res.json();
+                    })
+                    .then(data => {
+                        autorematadosCache = data.registros || [];
+                        renderAutorematados();
+                    })
+                    .catch(err => {
+                        console.error('Error cargando ventas autorematados:', err);
+                        if (tbody) {
+                            tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger py-4">Error al cargar el reporte de artículos auto rematados.</td></tr>';
+                        }
+                    });
+            }
+
+            function getAutorematadosFiltrados() {
+                const q = (buscadorAutorematados?.value || '').toLowerCase().trim();
+                if (!q) return autorematadosCache;
+                return autorematadosCache.filter(r =>
+                    (r.sucursal && r.sucursal.toLowerCase().includes(q)) ||
+                    (r.prenda && r.prenda.toLowerCase().includes(q)) ||
+                    (r.marca && r.marca.toLowerCase().includes(q)) ||
+                    (r.modelo && r.modelo.toLowerCase().includes(q)) ||
+                    (r.codigo && r.codigo.toLowerCase().includes(q)) ||
+                    (r.nserie && r.nserie.toLowerCase().includes(q)) ||
+                    (r.cliente && r.cliente.toLowerCase().includes(q)) ||
+                    (r.vendedor && r.vendedor.toLowerCase().includes(q)) ||
+                    String(r.contrato || '').includes(q) ||
+                    String(r.cod_venta || '').includes(q)
+                );
+            }
+
+            function renderAutorematados() {
+                const tbody = document.getElementById('tbody-ventas-autorematados');
+                const tfoot = document.getElementById('tfoot-ventas-autorematados');
+                if (!tbody) return;
+
+                const rows = getAutorematadosFiltrados();
+
+                let vig = 0, canc = 0, sPrest = 0, sAval = 0, sLista = 0, sDesc = 0, sVend = 0;
+                rows.forEach(r => {
+                    if ((r.estatus_venta || '').toUpperCase() === 'VIGENTE') {
+                        vig++;
+                        sPrest += Number(r.prestamo || 0);
+                        sAval += Number(r.avaluo || 0);
+                        sLista += Number(r.precio_lista || 0);
+                        sDesc += Number(r.descuento || 0);
+                        sVend += Number(r.venta_total || 0);
+                    } else {
+                        canc++;
+                    }
+                });
+
+                updateElementText('auto-res-vigentes', numberFormatter.format(vig));
+                updateElementText('badge-shortcut-autorematados', numberFormatter.format(vig));
+                const cancEl = document.getElementById('auto-res-canceladas-badge');
+                if (cancEl) {
+                    if (canc > 0) {
+                        cancEl.classList.remove('d-none');
+                        cancEl.textContent = `(${numberFormatter.format(canc)} canc.)`;
+                    } else {
+                        cancEl.classList.add('d-none');
+                        cancEl.textContent = '';
+                    }
+                }
+                updateElementText('auto-res-prestamo', formatter.format(sPrest));
+                updateElementText('auto-res-avaluo', formatter.format(sAval));
+                updateElementText('auto-res-precio-lista', formatter.format(sLista));
+                updateElementText('auto-res-descuento', formatter.format(sDesc));
+                updateElementText('auto-res-vendido', formatter.format(sVend));
+
+                if (rows.length === 0) {
+                    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No se encontraron ventas de artículos auto rematados en el periodo o filtro seleccionado.</td></tr>';
+                    if (tfoot) tfoot.classList.add('d-none');
+                    return;
+                }
+
+                let html = '';
+                rows.forEach(r => {
+                    const esCanc = (r.estatus_venta || '').toUpperCase() === 'CANCELADA';
+                    const badgeEst = esCanc
+                        ? `<span class="badge bg-danger">CANCELADA</span>${r.f_cancela && r.f_cancela !== '-' ? `<div class="small mt-1">${escapeHtml(r.f_cancela)}</div>` : ''}`
+                        : `<span class="badge bg-success bg-opacity-10 text-success border border-success border-opacity-25">VIGENTE</span>`;
+
+                    const marcaMod = [r.marca, r.modelo].filter(Boolean).join(' • ');
+                    const utilidad = Number(r.utilidad || 0);
+
+                    html += `
+                        <tr class="${esCanc ? 'row-cancelada' : ''}">
+                            <td class="num-cell fw-semibold">${escapeHtml(r.sucursal)}</td>
+                            <td class="num-cell">
+                                <div class="fw-bold text-dark">Venta #${r.cod_venta}</div>
+                                <div class="small text-muted">Mov: ${r.cod_movimiento}${r.contrato ? ` • Cont: ${r.contrato}` : ''}</div>
+                            </td>
+                            <td class="text-center num-cell">
+                                <div class="fw-semibold">${escapeHtml(r.f_venta)}</div>
+                                <div class="mt-1">${badgeEst}</div>
+                            </td>
+                            <td>
+                                <div class="fw-bold text-dark">${escapeHtml(r.prenda || 'VARIOS')}</div>
+                                ${marcaMod ? `<div class="small text-muted">${escapeHtml(marcaMod)}</div>` : ''}
+                                <div class="small font-monospace text-secondary">
+                                    ${escapeHtml(r.codigo || ('ID ' + r.cod_varios))}${r.nserie && r.nserie !== 'SS' ? ` • S/N: ${escapeHtml(r.nserie)}` : ''}
+                                </div>
+                            </td>
+                            <td>
+                                <div class="fw-semibold text-dark">${escapeHtml(r.cliente || '-')}</div>
+                                <div class="small text-muted"><i class="bi bi-person-badge me-1"></i>${escapeHtml(r.vendedor || '-')}</div>
+                                ${r.tipo_pago ? `<span class="badge bg-light text-secondary border mt-1">${escapeHtml(r.tipo_pago)}</span>` : ''}
+                            </td>
+                            <td class="text-end num-cell">
+                                <div class="fw-semibold">${formatter.format(r.prestamo || 0)}</div>
+                                <div class="small text-muted">Aval: ${formatter.format(r.avaluo || 0)}</div>
+                            </td>
+                            <td class="text-end num-cell">
+                                <div>${formatter.format(r.precio_lista || 0)}</div>
+                                ${Number(r.descuento || 0) > 0 ? `<div class="small text-danger">-${formatter.format(r.descuento)}</div>` : '<div class="small text-muted">Desc: $0.00</div>'}
+                            </td>
+                            <td class="text-end num-cell">
+                                <div class="fw-bold text-success">${formatter.format(r.venta_total || 0)}</div>
+                                <div class="small ${utilidad >= 0 ? 'text-primary' : 'text-danger'}">Ut: ${formatter.format(utilidad)}</div>
+                            </td>
+                            <td class="text-center num-cell">
+                                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">${escapeHtml(r.p_venta || '-')}</span>
+                            </td>
+                            <td>
+                                <span class="obs-truncate small text-muted" title="${escapeHtml(r.observaciones || '')}">${escapeHtml(r.observaciones || '-')}</span>
+                            </td>
+                        </tr>
+                    `;
+                });
+
+                tbody.innerHTML = html;
+
+                if (tfoot) {
+                    tfoot.classList.remove('d-none');
+                    updateElementText('auto-foot-prestamo', formatter.format(sPrest));
+                    updateElementText('auto-foot-lista', `${formatter.format(sLista)} (Desc: ${formatter.format(sDesc)})`);
+                    updateElementText('auto-foot-vendido', formatter.format(sVend));
+                    updateElementText('auto-foot-count', `${numberFormatter.format(vig)} vig.${canc > 0 ? ' / ' + numberFormatter.format(canc) + ' canc.' : ''}`);
+                }
+            }
+
+            function exportarAutorematadosCsv() {
+                const rows = getAutorematadosFiltrados();
+                if (!rows.length) {
+                    alert('No hay registros de ventas auto rematados para exportar.');
+                    return;
+                }
+
+                const headers = [
+                    'Sucursal', 'ID_Venta', 'Movimiento', 'Fecha_Venta', 'Estatus', 'Contrato',
+                    'ID_Art', 'Codigo', 'Prenda', 'Marca', 'Modelo', 'No_Serie',
+                    'Cliente', 'Vendedor', 'Tipo_Pago', 'Prestamo', 'Avaluo',
+                    'Precio_Lista', 'Descuento', 'Total_Vendido', 'Utilidad',
+                    'Fecha_Auto_Remate', 'Fecha_Cancelacion', 'Observaciones'
+                ];
+
+                const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+                const csvRows = rows.map(r => [
+                    escCsv(r.sucursal), r.cod_venta, r.cod_movimiento, escCsv(r.f_venta), escCsv(r.estatus_venta),
+                    r.contrato, r.cod_varios, escCsv(r.codigo), escCsv(r.prenda), escCsv(r.marca),
+                    escCsv(r.modelo), escCsv(r.nserie), escCsv(r.cliente), escCsv(r.vendedor),
+                    escCsv(r.tipo_pago), r.prestamo, r.avaluo, r.precio_lista, r.descuento,
+                    r.venta_total, r.utilidad, escCsv(r.p_venta), escCsv(r.f_cancela), escCsv(r.observaciones)
+                ].join(','));
+
+                const csvContent = '\uFEFF' + [headers.join(','), ...csvRows].join('\r\n');
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `Ventas_Articulos_AutoRematados_${new Date().toISOString().split('T')[0]}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            }
 
             function loadData() {
                 overlay.style.display = 'flex';
@@ -635,6 +1009,7 @@
                         overlay.style.display = 'none';
                         dashboard.style.display = 'block';
                         dashboard.style.opacity = '1';
+                        loadAutorematados();
                     });
             }
 
