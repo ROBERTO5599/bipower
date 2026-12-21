@@ -65,12 +65,24 @@ class InventarioRematadoController extends Controller
             $sucursalId = $request->input('sucursal_id');
             $filtroCategoria = strtolower($request->input('categoria', 'todas'));
             $filtroEstatus = $request->input('estatus_actual', 'todos');
+            $filtroAutovaluado = strtolower((string) $request->input('autovaluado', 'todos')); // 'todos' | 'si' | 'no'
 
             $isAllSucursales = empty($sucursalId) || $sucursalId === 'all' || $sucursalId === 'todas';
 
             $sucursalesSeleccionadas = !$isAllSucursales
                 ? $sucursales->filter(fn($s) => (string)$s->id_valora_mas === (string)$sucursalId)
                 : $sucursales->filter(fn($s) => in_array((int)$s->id_valora_mas, $availableDbs));
+
+            // Detectar en una sola consulta qué sucursales ya tienen la columna varios.autovaluado
+            $dbsConAutovaluado = collect();
+            if ($sucursalesSeleccionadas->isNotEmpty()) {
+                $dbNamesCheck = $sucursalesSeleccionadas->map(fn($s) => 'sistema_prendario_' . $s->id_valora_mas)->values()->all();
+                $phCheck = implode(',', array_fill(0, count($dbNamesCheck), '?'));
+                $dbsConAutovaluado = collect(DB::select(
+                    "SELECT TABLE_SCHEMA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA IN ({$phCheck}) AND TABLE_NAME = 'varios' AND COLUMN_NAME = 'autovaluado'",
+                    $dbNamesCheck
+                ))->pluck('TABLE_SCHEMA')->flip();
+            }
 
             $baseConfig = Config::get('database.connections.mysql');
 
@@ -154,6 +166,9 @@ class InventarioRematadoController extends Controller
                     Config::set("database.connections.$connectionName", $config);
                     DB::purge($connectionName);
 
+                    $hasAutoCol = $dbsConAutovaluado->has($dbName);
+                    $selectAutoVarios = $hasAutoCol ? 'COALESCE(v.autovaluado, 0)' : '0';
+
                     $qRematados = "
                         SELECT 
                             t.tipo_prenda,
@@ -161,12 +176,14 @@ class InventarioRematadoController extends Controller
                             t.cod_contrato,
                             t.cod_prenda,
                             t.descripcion,
+                            t.categoria_prenda,
                             t.observaciones,
                             t.prestamo,
                             t.precio,
                             t.avaluo,
                             t.fecha_remate,
                             t.cod_estatus_actual,
+                            t.autovaluado,
                             COALESCE(ep.estatus_prenda, 'DESCONOCIDO') as estatus_actual_nombre
                         FROM (
                             -- 1. Alhajas (Oro / Plata / Otros)
@@ -186,7 +203,8 @@ class InventarioRematadoController extends Controller
                                 COALESCE(h.precio, a.precio, 0) as precio,
                                 COALESCE(h.avaluo, a.avaluo, 0) as avaluo,
                                 COALESCE(a.p_venta, h.f_movimiento) as fecha_remate,
-                                a.cod_estatus_prenda as cod_estatus_actual
+                                a.cod_estatus_prenda as cod_estatus_actual,
+                                0 as autovaluado
                             FROM (
                                 SELECT h.cod_prenda, h.prestamo, h.precio, h.avaluo, h.f_movimiento, h.cod_contrato,
                                        ROW_NUMBER() OVER (PARTITION BY h.cod_prenda ORDER BY h.f_movimiento DESC, h.id_historico DESC) as rn
@@ -215,7 +233,8 @@ class InventarioRematadoController extends Controller
                                 COALESCE(h.precio, v.precio, 0) as precio,
                                 COALESCE(h.avaluo, v.avaluo, 0) as avaluo,
                                 COALESCE(v.p_venta, h.f_movimiento) as fecha_remate,
-                                v.cod_estatus_prenda as cod_estatus_actual
+                                v.cod_estatus_prenda as cod_estatus_actual,
+                                {$selectAutoVarios} as autovaluado
                             FROM (
                                 SELECT h.cod_prenda, h.prestamo, h.precio, h.avaluo, h.f_movimiento, h.cod_contrato,
                                        ROW_NUMBER() OVER (PARTITION BY h.cod_prenda ORDER BY h.f_movimiento DESC, h.id_historico DESC) as rn
@@ -244,7 +263,8 @@ class InventarioRematadoController extends Controller
                                 COALESCE(h.precio, au.precio, 0) as precio,
                                 COALESCE(h.avaluo, au.avaluo, 0) as avaluo,
                                 COALESCE(au.p_venta, h.f_movimiento) as fecha_remate,
-                                au.cod_estatus_prenda as cod_estatus_actual
+                                au.cod_estatus_prenda as cod_estatus_actual,
+                                0 as autovaluado
                             FROM (
                                 SELECT h.cod_prenda, h.prestamo, h.precio, h.avaluo, h.f_movimiento, h.cod_contrato,
                                        ROW_NUMBER() OVER (PARTITION BY h.cod_prenda ORDER BY h.f_movimiento DESC, h.id_historico DESC) as rn
@@ -284,6 +304,15 @@ class InventarioRematadoController extends Controller
                         }
 
                         $codEstatus = (int)$row->cod_estatus_actual;
+                        $esAutovaluado = ((int)($row->autovaluado ?? 0)) === 1;
+
+                        // Filtro Autovaluado (Sí / No)
+                        if (($filtroAutovaluado === 'si' || $filtroAutovaluado === '1') && !$esAutovaluado) {
+                            continue;
+                        }
+                        if (($filtroAutovaluado === 'no' || $filtroAutovaluado === '0') && $esAutovaluado) {
+                            continue;
+                        }
 
                         // Filtro de estatus actual si se especificó
                         if ($filtroEstatus !== 'todos' && (string)$codEstatus !== (string)$filtroEstatus) {
@@ -401,6 +430,9 @@ class InventarioRematadoController extends Controller
                         if (count($articulosDetallados) < 2500) {
                             $fCarbon = Carbon::parse($row->fecha_remate);
                             $margenArt = ($prestamoVal > 0) ? round((($precioVal - $prestamoVal) / $prestamoVal) * 100, 1) : 0;
+                            $diasVitrina = ($codEstatus === 9 || $codEstatus === 4)
+                                ? max(0, (int) $fCarbon->copy()->startOfDay()->diffInDays(now()->startOfDay(), false))
+                                : null;
 
                             $articulosDetallados[] = [
                                 'sucursal' => $sucursal->nombre,
@@ -411,6 +443,9 @@ class InventarioRematadoController extends Controller
                                 'familia' => $nombreFam,
                                 'descripcion' => $row->descripcion,
                                 'observaciones' => $row->observaciones ? trim($row->observaciones) : '',
+                                'autovaluado' => $esAutovaluado ? 1 : 0,
+                                'autovaluado_label' => $esAutovaluado ? 'Sí' : 'No',
+                                'dias_vitrina' => $diasVitrina,
                                 'prestamo' => $prestamoVal,
                                 'precio' => $precioVal,
                                 'avaluo' => $avaluoVal,

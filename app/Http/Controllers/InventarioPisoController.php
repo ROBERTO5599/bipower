@@ -34,10 +34,22 @@ class InventarioPisoController extends Controller
         $regionalUserId = $request->input('regional_user_id');
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
         $sucursalId = $request->input('sucursal_id');
+        $filtroAutovaluado = strtolower((string) $request->input('autovaluado', 'todos')); // 'todos' | 'si' | 'no'
 
         $sucursalesSeleccionadas = $sucursalId
             ? $sucursales->filter(fn($s) => (string)$s->id_valora_mas === (string)$sucursalId)
             : $sucursales;
+
+        // Detectar qué bases ya tienen la columna varios.autovaluado
+        $dbsConAutovaluado = collect();
+        if ($sucursalesSeleccionadas->isNotEmpty()) {
+            $dbNamesCheck = $sucursalesSeleccionadas->map(fn($s) => 'sistema_prendario_' . $s->id_valora_mas)->values()->all();
+            $phCheck = implode(',', array_fill(0, count($dbNamesCheck), '?'));
+            $dbsConAutovaluado = collect(DB::select(
+                "SELECT TABLE_SCHEMA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA IN ({$phCheck}) AND TABLE_NAME = 'varios' AND COLUMN_NAME = 'autovaluado'",
+                $dbNamesCheck
+            ))->pluck('TABLE_SCHEMA')->flip();
+        }
 
         $baseConfig = Config::get('database.connections.mysql');
 
@@ -101,6 +113,7 @@ class InventarioPisoController extends Controller
                 DB::purge($connectionName);
 
                 // ================= INVENTARIO PISO DE VENTA (MovimientosIndicadorBC - Bazar / Histórico) =================
+                $selectAutoVarios = $dbsConAutovaluado->has($dbName) ? 'COALESCE(v.autovaluado, 0)' : '0';
                 $items = DB::connection($connectionName)->select("
                     SELECT 
                         'Oro' as tipo_cat,
@@ -117,7 +130,8 @@ class InventarioPisoController extends Controller
                             WHEN a.kilataje BETWEEN 500 AND 999 THEN 'Plata' 
                             ELSE 'Varios' 
                         END as categoria,
-                        a.cod_prenda
+                        a.cod_prenda,
+                        0 as autovaluado
                     FROM (
                         SELECT h.cod_prenda, h.prestamo, h.cod_estatus_prenda, h.f_movimiento,
                                ROW_NUMBER() OVER (PARTITION BY h.cod_prenda ORDER BY h.f_movimiento DESC, h.id_historico DESC) AS rn
@@ -138,7 +152,8 @@ class InventarioPisoController extends Controller
                         h.prestamo,
                         COALESCE(v.p_venta, h.f_movimiento) as fecha,
                         'Varios' as categoria,
-                        v.cod_prenda
+                        v.cod_prenda,
+                        {$selectAutoVarios} as autovaluado
                     FROM (
                         SELECT h.cod_prenda, h.prestamo, h.cod_estatus_prenda, h.f_movimiento,
                                ROW_NUMBER() OVER (PARTITION BY h.cod_prenda ORDER BY h.f_movimiento DESC, h.id_historico DESC) AS rn
@@ -159,7 +174,8 @@ class InventarioPisoController extends Controller
                         h.prestamo,
                         COALESCE(au.p_venta, h.f_movimiento) as fecha,
                         'Autos' as categoria,
-                        au.cod_prenda
+                        au.cod_prenda,
+                        0 as autovaluado
                     FROM (
                         SELECT h.cod_prenda, h.prestamo, h.cod_estatus_prenda, h.f_movimiento,
                                ROW_NUMBER() OVER (PARTITION BY h.cod_prenda ORDER BY h.f_movimiento DESC, h.id_historico DESC) AS rn
@@ -193,6 +209,14 @@ class InventarioPisoController extends Controller
                 $fechaCorteCarbon = \Carbon\Carbon::parse($fechaFin);
 
                 foreach ($items as $item) {
+                    $esAutoItem = ((int) ($item->autovaluado ?? 0)) === 1;
+                    if (($filtroAutovaluado === 'si' || $filtroAutovaluado === '1') && !$esAutoItem) {
+                        continue;
+                    }
+                    if (($filtroAutovaluado === 'no' || $filtroAutovaluado === '0') && $esAutoItem) {
+                        continue;
+                    }
+
                     $dias = 0;
                     if ($item->fecha) {
                         $itemFecha = \Carbon\Carbon::parse($item->fecha);
@@ -287,6 +311,7 @@ class InventarioPisoController extends Controller
                         'cod_prenda' => $item->cod_prenda,
                         'sucursal' => $sucursal->nombre,
                         'familia' => $item->categoria,
+                        'autovaluado' => $esAutoItem ? 1 : 0,
                         'dias' => $dias,
                         'valor' => $valor
                     ];
@@ -693,5 +718,378 @@ class InventarioPisoController extends Controller
         $rankingsMarcas = array_slice($rankingsMarcas, 0, 10);
 
         return response()->json($rankingsMarcas);
+    }
+
+    /**
+     * Seguimiento de Mercancía que se Precia Sola (Autovaluados / Auto-Remate):
+     * - Cuántas piezas salieron a piso de venta por fecha (varios.p_venta)
+     * - De esas piezas, cuántas ya se vendieron (y en cuántos días)
+     * - Cuántas quedan en Piso de Venta y cuántos días llevan en vitrina
+     * - Apartadas y rescatadas (refrendo/desempeño) para cuadre 100%
+     */
+    public function autovaluados(Request $request)
+    {
+        set_time_limit(120);
+
+        $fechaInicioRaw = $request->input('fecha_inicio', now()->startOfMonth()->toDateString());
+        $fechaFinRaw = $request->input('fecha_fin', now()->toDateString());
+
+        $fechaIni = \Carbon\Carbon::parse($fechaInicioRaw)->startOfDay()->toDateTimeString();
+        $fechaFinExclusiva = \Carbon\Carbon::parse($fechaFinRaw)->addDay()->startOfDay()->toDateTimeString();
+
+        $regionalUserId = $request->input('regional_user_id');
+        $sucursalId = $request->input('sucursal_id');
+        // Permite filtrar Sí (default en esta sección), No o Todos
+        $filtroAutovaluado = strtolower((string) $request->input('autovaluado_seccion', $request->input('autovaluado', 'si')));
+        if (!in_array($filtroAutovaluado, ['si', 'no', 'todos', '1', '0'], true)) {
+            $filtroAutovaluado = 'si';
+        }
+
+        $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
+        $sucursalesSeleccionadas = $sucursalId
+            ? $sucursales->filter(fn($s) => (string) $s->id_valora_mas === (string) $sucursalId)
+            : $sucursales;
+
+        $emptyResumen = [
+            'total_salieron' => 0,
+            'vendidas' => 0,
+            'en_piso' => 0,
+            'apartadas' => 0,
+            'rescatadas' => 0,
+            'otras' => 0,
+            'pct_vendidas' => 0.0,
+            'valor_salieron_precio' => 0.0,
+            'valor_piso_precio' => 0.0,
+            'valor_piso_prestamo' => 0.0,
+            'valor_vendido' => 0.0,
+            'utilidad_vendida' => 0.0,
+            'prom_dias_vitrina' => 0.0,
+            'prom_dias_venta' => 0.0,
+        ];
+
+        if ($sucursalesSeleccionadas->isEmpty()) {
+            return response()->json([
+                'success' => true,
+                'resumen' => $emptyResumen,
+                'por_fecha' => [],
+                'piezas' => [],
+            ]);
+        }
+
+        // Detectar en una sola consulta qué bases existen (tienen tabla varios) y cuáles tienen varios.autovaluado
+        $dbNames = $sucursalesSeleccionadas->map(fn($s) => 'sistema_prendario_' . $s->id_valora_mas)->values()->all();
+        $placeholders = implode(',', array_fill(0, count($dbNames), '?'));
+        $schemaRows = DB::select(
+            "SELECT TABLE_SCHEMA, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA IN ({$placeholders}) AND TABLE_NAME = 'varios' AND COLUMN_NAME IN ('cod_varios', 'autovaluado')",
+            $dbNames
+        );
+        $dbsExistentes = [];
+        $dbsConColumna = [];
+        foreach ($schemaRows as $sr) {
+            if ($sr->COLUMN_NAME === 'cod_varios') {
+                $dbsExistentes[$sr->TABLE_SCHEMA] = true;
+            } elseif ($sr->COLUMN_NAME === 'autovaluado') {
+                $dbsConColumna[$sr->TABLE_SCHEMA] = true;
+            }
+        }
+
+        $unions = [];
+        $bindings = [];
+        $sucNamesById = [];
+
+        foreach ($sucursalesSeleccionadas as $sucursal) {
+            $sId = (int) $sucursal->id_valora_mas;
+            $db = 'sistema_prendario_' . $sId;
+            if (!isset($dbsExistentes[$db])) {
+                continue;
+            }
+            $tieneCol = isset($dbsConColumna[$db]);
+            // Si el usuario pidió estrictamente Autovaluado = Sí, omitir sucursales sin columna
+            if (($filtroAutovaluado === 'si' || $filtroAutovaluado === '1') && !$tieneCol) {
+                continue;
+            }
+            $sucNamesById[$sId] = $sucursal->nombre;
+            $autoExpr = $tieneCol ? 'COALESCE(va.autovaluado, 0)' : '0';
+            $condAuto = '';
+            if ($filtroAutovaluado === 'si' || $filtroAutovaluado === '1') {
+                $condAuto = ' AND COALESCE(va.autovaluado, 0) = 1 ';
+            } elseif ($filtroAutovaluado === 'no' || $filtroAutovaluado === '0') {
+                $condAuto = $tieneCol ? ' AND COALESCE(va.autovaluado, 0) = 0 ' : '';
+            }
+
+            $unions[] = "SELECT
+                    {$sId} AS suc_id,
+                    va.cod_varios,
+                    COALESCE(va.codigo, '') AS codigo,
+                    COALESCE((
+                        SELECT c.contrato
+                        FROM `{$db}`.contratos c
+                        WHERE (c.cod_seguimiento = va.cod_contrato OR c.cod_contrato = va.cod_contrato)
+                        ORDER BY c.cod_contrato DESC
+                        LIMIT 1
+                    ), 0) AS contrato,
+                    COALESCE(pr.prenda, 'VARIOS') AS prenda,
+                    COALESCE(ma.marca, '') AS marca,
+                    COALESCE(va.modelo, '') AS modelo,
+                    COALESCE(va.nserie, '') AS nserie,
+                    {$autoExpr} AS autovaluado,
+                    va.cod_estatus_prenda,
+                    COALESCE(ep.estatus_prenda, '') AS estatus_nombre,
+                    va.p_venta,
+                    COALESCE(va.prestamo, 0) AS prestamo,
+                    COALESCE(va.avaluo, 0) AS avaluo,
+                    COALESCE(va.precio, 0) AS precio_auto,
+                    COALESCE(va.observaciones, '') AS observaciones,
+                    vta.cod_venta,
+                    vta.f_venta,
+                    COALESCE(vta.venta_total, 0) AS venta_total,
+                    COALESCE(vta.descuento, 0) AS descuento,
+                    COALESCE(vta.vendedor, '') AS vendedor
+                FROM `{$db}`.varios va
+                LEFT JOIN `{$db}`.prendas pr ON pr.cod_prenda = va.cod_prenda
+                LEFT JOIN `{$db}`.marcas ma ON ma.cod_marca = va.cod_marca
+                LEFT JOIN `{$db}`.estatus_prenda ep ON ep.cod_estatus_prenda = va.cod_estatus_prenda
+                LEFT JOIN (
+                    SELECT
+                        dv.cod_prenda,
+                        ve.cod_venta,
+                        ve.f_venta,
+                        COALESCE(dv.venta10, dv.precio - COALESCE(dv.descuento, 0), 0) AS venta_total,
+                        COALESCE(dv.descuento, 0) AS descuento,
+                        COALESCE(NULLIF(TRIM(u.nombre), ''), COALESCE(u.usuario, '')) AS vendedor,
+                        ROW_NUMBER() OVER (PARTITION BY dv.cod_prenda ORDER BY ve.f_venta DESC, ve.cod_venta DESC) AS rn
+                    FROM `{$db}`.detalle_venta dv
+                    INNER JOIN `{$db}`.ventas ve ON ve.cod_venta = dv.cod_venta
+                    LEFT JOIN `{$db}`.usuarios u ON u.cod_usuario = ve.cod_usuario
+                    WHERE ve.cod_tipo_prenda = 3
+                      AND COALESCE(ve.activo, 1) = 1
+                      AND ve.f_cancela IS NULL
+                      AND COALESCE(dv.activo, 1) = 1
+                ) vta ON vta.cod_prenda = va.cod_varios AND vta.rn = 1
+                WHERE va.p_venta IS NOT NULL
+                  AND va.p_venta >= ?
+                  AND va.p_venta < ?
+                  {$condAuto}";
+            $bindings[] = $fechaIni;
+            $bindings[] = $fechaFinExclusiva;
+        }
+
+        if (empty($unions)) {
+            return response()->json([
+                'success' => true,
+                'resumen' => $emptyResumen,
+                'por_fecha' => [],
+                'piezas' => [],
+            ]);
+        }
+
+        try {
+            $rows = DB::select(implode(" UNION ALL ", $unions), $bindings);
+        } catch (\Exception $e) {
+            Log::error("Error InventarioPisoController@autovaluados: " . $e->getMessage());
+            return response()->json([
+                'success' => false,
+                'error' => $e->getMessage(),
+                'resumen' => $emptyResumen,
+                'por_fecha' => [],
+                'piezas' => [],
+            ], 500);
+        }
+
+        $hoy = now()->startOfDay();
+        $piezas = [];
+        $porFechaMap = [];
+
+        $totalSalieron = 0;
+        $vendidasCount = 0;
+        $enPisoCount = 0;
+        $apartadasCount = 0;
+        $rescatadasCount = 0;
+        $otrasCount = 0;
+
+        $valorSalieronPrecio = 0.0;
+        $valorPisoPrecio = 0.0;
+        $valorPisoPrestamo = 0.0;
+        $valorVendido = 0.0;
+        $utilidadVendida = 0.0;
+        $sumaDiasVitrina = 0;
+        $sumaDiasVenta = 0;
+        $cntDiasVenta = 0;
+
+        foreach ($rows as $r) {
+            $totalSalieron++;
+            $codEstatus = (int) $r->cod_estatus_prenda;
+            $pVentaCarbon = \Carbon\Carbon::parse($r->p_venta)->startOfDay();
+            $fechaKey = $pVentaCarbon->toDateString();
+            $fechaFormato = $pVentaCarbon->format('d/m/Y');
+
+            $prestamo = round((float) $r->prestamo, 2);
+            $avaluo = round((float) $r->avaluo, 2);
+            $precioAuto = round((float) $r->precio_auto, 2);
+            $ventaTotal = round((float) $r->venta_total, 2);
+            $descuento = round((float) $r->descuento, 2);
+            $tieneVentaDirecta = !empty($r->cod_venta);
+
+            // Clasificación limpia del estatus actual de la pieza
+            if ($codEstatus === 9) {
+                $estadoGrupo = 'en_piso';
+                $estadoLabel = 'EN PISO DE VENTA';
+                $enPisoCount++;
+                $diasVitrina = max(0, (int) $pVentaCarbon->diffInDays($hoy, false));
+                $diasVenta = null;
+                $valorPisoPrecio += $precioAuto;
+                $valorPisoPrestamo += $prestamo;
+                $sumaDiasVitrina += $diasVitrina;
+            } elseif ($codEstatus === 3 || $codEstatus === 12 || $tieneVentaDirecta) {
+                $estadoGrupo = 'vendida';
+                $estadoLabel = $codEstatus === 12 ? 'VENDIDA CRÉDITO' : 'VENDIDA';
+                $vendidasCount++;
+                if ($ventaTotal <= 0 && $precioAuto > 0) {
+                    $ventaTotal = $precioAuto;
+                }
+                if (!empty($r->f_venta)) {
+                    $fVentaCarbon = \Carbon\Carbon::parse($r->f_venta)->startOfDay();
+                    $diasVenta = max(0, (int) $pVentaCarbon->diffInDays($fVentaCarbon, false));
+                    $sumaDiasVenta += $diasVenta;
+                    $cntDiasVenta++;
+                } else {
+                    $diasVenta = null;
+                }
+                $diasVitrina = $diasVenta;
+                $valorVendido += $ventaTotal;
+                $utilidadVendida += ($ventaTotal - $prestamo);
+            } elseif ($codEstatus === 4) {
+                $estadoGrupo = 'apartada';
+                $estadoLabel = 'APARTADA';
+                $apartadasCount++;
+                $diasVitrina = max(0, (int) $pVentaCarbon->diffInDays($hoy, false));
+                $diasVenta = null;
+            } elseif ($codEstatus === 1 || $codEstatus === 6) {
+                $estadoGrupo = 'rescatada';
+                $estadoLabel = $codEstatus === 6 ? 'DESEMPEÑADA' : 'REFRENDADA (VIGENTE)';
+                $rescatadasCount++;
+                $diasVitrina = null;
+                $diasVenta = null;
+            } else {
+                $estadoGrupo = 'otra';
+                $estadoLabel = mb_strtoupper(trim((string) $r->estatus_nombre) ?: "ESTATUS #{$codEstatus}", 'UTF-8');
+                $otrasCount++;
+                $diasVitrina = null;
+                $diasVenta = null;
+            }
+
+            $valorSalieronPrecio += $precioAuto;
+
+            if (!isset($porFechaMap[$fechaKey])) {
+                $porFechaMap[$fechaKey] = [
+                    'fecha' => $fechaKey,
+                    'fecha_formato' => $fechaFormato,
+                    'salieron' => 0,
+                    'vendidas' => 0,
+                    'en_piso' => 0,
+                    'apartadas' => 0,
+                    'rescatadas' => 0,
+                    'otras' => 0,
+                    'valor_piso' => 0.0,
+                    'valor_vendido' => 0.0,
+                    'suma_dias_piso' => 0,
+                ];
+            }
+            $porFechaMap[$fechaKey]['salieron']++;
+            if ($estadoGrupo === 'vendida') {
+                $porFechaMap[$fechaKey]['vendidas']++;
+                $porFechaMap[$fechaKey]['valor_vendido'] += $ventaTotal;
+            } elseif ($estadoGrupo === 'en_piso') {
+                $porFechaMap[$fechaKey]['en_piso']++;
+                $porFechaMap[$fechaKey]['valor_piso'] += $precioAuto;
+                $porFechaMap[$fechaKey]['suma_dias_piso'] += (int) $diasVitrina;
+            } elseif ($estadoGrupo === 'apartada') {
+                $porFechaMap[$fechaKey]['apartadas']++;
+            } elseif ($estadoGrupo === 'rescatada') {
+                $porFechaMap[$fechaKey]['rescatadas']++;
+            } else {
+                $porFechaMap[$fechaKey]['otras']++;
+            }
+
+            $piezas[] = [
+                'sucursal' => $sucNamesById[(int) $r->suc_id] ?? ('Sucursal ' . $r->suc_id),
+                'cod_varios' => (int) $r->cod_varios,
+                'codigo' => trim((string) $r->codigo),
+                'contrato' => (int) $r->contrato,
+                'prenda' => trim((string) $r->prenda),
+                'marca' => trim((string) $r->marca),
+                'modelo' => trim((string) $r->modelo),
+                'nserie' => trim((string) $r->nserie),
+                'autovaluado' => ((int) ($r->autovaluado ?? 0)) === 1 ? 1 : 0,
+                'autovaluado_label' => ((int) ($r->autovaluado ?? 0)) === 1 ? 'Sí' : 'No',
+                'fecha_salida' => $fechaKey,
+                'fecha_salida_formato' => $fechaFormato,
+                'estado_grupo' => $estadoGrupo,
+                'estado_label' => $estadoLabel,
+                'dias_vitrina' => $diasVitrina,
+                'dias_venta' => $diasVenta,
+                'cod_venta' => $r->cod_venta ? (int) $r->cod_venta : null,
+                'f_venta_formato' => !empty($r->f_venta) ? \Carbon\Carbon::parse($r->f_venta)->format('d/m/Y') : '-',
+                'vendedor' => trim((string) $r->vendedor),
+                'prestamo' => $prestamo,
+                'avaluo' => $avaluo,
+                'precio_auto' => $precioAuto,
+                'descuento' => $descuento,
+                'venta_total' => $ventaTotal,
+                'utilidad' => $estadoGrupo === 'vendida' ? round($ventaTotal - $prestamo, 2) : round($precioAuto - $prestamo, 2),
+                'observaciones' => trim((string) $r->observaciones),
+            ];
+        }
+
+        // Ordenar resumen por fecha descendente
+        krsort($porFechaMap);
+        $porFecha = [];
+        foreach ($porFechaMap as $fData) {
+            $sal = $fData['salieron'];
+            $piso = $fData['en_piso'];
+            $porFecha[] = [
+                'fecha' => $fData['fecha'],
+                'fecha_formato' => $fData['fecha_formato'],
+                'salieron' => $sal,
+                'vendidas' => $fData['vendidas'],
+                'pct_vendidas' => $sal > 0 ? round(($fData['vendidas'] / $sal) * 100, 1) : 0.0,
+                'en_piso' => $piso,
+                'apartadas' => $fData['apartadas'],
+                'rescatadas' => $fData['rescatadas'],
+                'otras' => $fData['otras'],
+                'valor_piso' => round($fData['valor_piso'], 2),
+                'valor_vendido' => round($fData['valor_vendido'], 2),
+                'prom_dias_vitrina' => $piso > 0 ? round($fData['suma_dias_piso'] / $piso, 1) : 0.0,
+            ];
+        }
+
+        // Ordenar piezas: primero más recientes por fecha de salida, luego las que están en piso con más días
+        usort($piezas, function ($a, $b) {
+            $cmp = strcmp($b['fecha_salida'], $a['fecha_salida']);
+            if ($cmp !== 0) return $cmp;
+            return ($b['dias_vitrina'] ?? -1) <=> ($a['dias_vitrina'] ?? -1);
+        });
+
+        return response()->json([
+            'success' => true,
+            'resumen' => [
+                'total_salieron' => $totalSalieron,
+                'vendidas' => $vendidasCount,
+                'en_piso' => $enPisoCount,
+                'apartadas' => $apartadasCount,
+                'rescatadas' => $rescatadasCount,
+                'otras' => $otrasCount,
+                'pct_vendidas' => $totalSalieron > 0 ? round(($vendidasCount / $totalSalieron) * 100, 1) : 0.0,
+                'valor_salieron_precio' => round($valorSalieronPrecio, 2),
+                'valor_piso_precio' => round($valorPisoPrecio, 2),
+                'valor_piso_prestamo' => round($valorPisoPrestamo, 2),
+                'valor_vendido' => round($valorVendido, 2),
+                'utilidad_vendida' => round($utilidadVendida, 2),
+                'prom_dias_vitrina' => $enPisoCount > 0 ? round($sumaDiasVitrina / $enPisoCount, 1) : 0.0,
+                'prom_dias_venta' => $cntDiasVenta > 0 ? round($sumaDiasVenta / $cntDiasVenta, 1) : 0.0,
+            ],
+            'por_fecha' => $porFecha,
+            'piezas' => $piezas,
+        ]);
     }
 }

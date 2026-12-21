@@ -154,10 +154,10 @@
             <div class="card-body p-4">
                 <form id="filter-form" class="row g-3">
                     @if(auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin')
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label fw-semibold">Regional</label>
                         <select name="regional_user_id" id="regional_user_id" class="form-select" onchange="const url = new URL(window.location.href); if(this.value){ url.searchParams.set('regional_user_id', this.value); } else { url.searchParams.delete('regional_user_id'); } url.searchParams.delete('sucursal_id'); window.location.href = url.toString();">
-                            <option value="">-- Todos los Regionales --</option>
+                            <option value="">-- Todos --</option>
                             @foreach($regionales ?? [] as $reg)
                                 <option value="{{ $reg->id }}" {{ (isset($regionalUserId) && $regionalUserId == $reg->id) ? 'selected' : '' }}>
                                     {{ $reg->nombre_completo }}
@@ -166,7 +166,7 @@
                         </select>
                     </div>
                     @endif
-                    <div class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-3' : 'col-md-4' }}">
+                    <div class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-2' : 'col-md-3' }}">
                         <label class="form-label fw-semibold">Sucursal</label>
                         <select name="sucursal_id" id="sucursal_id" class="form-select">
                             <option value="">-- Todas las Sucursales --</option>
@@ -177,15 +177,23 @@
                             @endforeach
                         </select>
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label fw-semibold">Fecha Desde</label>
                         <input type="date" name="fecha_inicio" id="fecha_inicio" value="{{ $fechaInicio }}"
                             class="form-control">
                     </div>
-                    <div class="col-md-3">
+                    <div class="col-md-2">
                         <label class="form-label fw-semibold">Fecha Hasta</label>
                         <input type="date" name="fecha_fin" id="fecha_fin" value="{{ substr($fechaFin, 0, 10) }}"
                             class="form-control">
+                    </div>
+                    <div class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-2' : 'col-md-3' }}">
+                        <label class="form-label fw-semibold">Autovaluado</label>
+                        <select name="autovaluado" id="autovaluado" class="form-select">
+                            <option value="todos" {{ request('autovaluado', 'todos') === 'todos' ? 'selected' : '' }}>-- Todos --</option>
+                            <option value="si" {{ request('autovaluado') === 'si' ? 'selected' : '' }}>Sí (Auto-preciado)</option>
+                            <option value="no" {{ request('autovaluado') === 'no' ? 'selected' : '' }}>No (Manual)</option>
+                        </select>
                     </div>
                     <div class="col-md-2 d-flex align-items-end">
                         <button type="submit" class="btn btn-primary w-100 fw-bold">
@@ -617,6 +625,14 @@
                                 <div class="text-muted small mt-1">Ventas de artículos de Varios marcados como auto-rematados (autovaluados) en el periodo filtrado</div>
                             </div>
                             <div class="d-flex flex-wrap align-items-center gap-2">
+                                <div class="input-group input-group-sm" style="width: auto;">
+                                    <span class="input-group-text bg-light fw-semibold text-muted">Autovaluado</span>
+                                    <select id="filtro-auto-ventas-seccion" class="form-select form-select-sm fw-semibold">
+                                        <option value="si" selected>Sí</option>
+                                        <option value="no">No</option>
+                                        <option value="todos">Todos</option>
+                                    </select>
+                                </div>
                                 <div class="form-check form-switch mb-0 me-2">
                                     <input class="form-check-input cursor-pointer" type="checkbox" id="chk-incluir-canceladas">
                                     <label class="form-check-label small fw-semibold text-muted cursor-pointer" for="chk-incluir-canceladas">
@@ -684,6 +700,7 @@
                                         <th>Venta / Contrato</th>
                                         <th class="text-center">Fecha / Estatus</th>
                                         <th>Artículo / Código</th>
+                                        <th class="text-center">Autovaluado</th>
                                         <th>Cliente / Vendedor</th>
                                         <th class="text-end">Préstamo / Avalúo</th>
                                         <th class="text-end">Lista / Desc.</th>
@@ -694,12 +711,12 @@
                                 </thead>
                                 <tbody id="tbody-ventas-autorematados">
                                     <tr>
-                                        <td colspan="10" class="text-center text-muted py-4">Cargando ventas de artículos auto rematados...</td>
+                                        <td colspan="11" class="text-center text-muted py-4">Cargando ventas de artículos auto rematados...</td>
                                     </tr>
                                 </tbody>
                                 <tfoot class="table-light fw-bold d-none" id="tfoot-ventas-autorematados">
                                     <tr>
-                                        <td colspan="5" class="text-end text-uppercase small text-muted">Totales Vigentes (filtrados):</td>
+                                        <td colspan="6" class="text-end text-uppercase small text-muted">Totales Vigentes (filtrados):</td>
                                         <td class="text-end num-cell" id="auto-foot-prestamo">$0.00</td>
                                         <td class="text-end num-cell" id="auto-foot-lista">$0.00</td>
                                         <td class="text-end text-success num-cell" id="auto-foot-vendido">$0.00</td>
@@ -765,6 +782,8 @@
             const overlay = document.getElementById('loading-overlay');
             const dashboard = document.getElementById('dashboard-content');
             const form = document.getElementById('filter-form');
+            const selectAutovaluadoGlobal = document.getElementById('autovaluado');
+            const selectAutoVentasSeccion = document.getElementById('filtro-auto-ventas-seccion');
             let autorematadosCache = [];
 
             loadData();
@@ -773,6 +792,19 @@
                 e.preventDefault();
                 loadData();
             });
+
+            if (selectAutovaluadoGlobal) {
+                selectAutovaluadoGlobal.addEventListener('change', function () {
+                    if (selectAutoVentasSeccion && (this.value === 'si' || this.value === 'no')) {
+                        selectAutoVentasSeccion.value = this.value;
+                    }
+                    loadData();
+                });
+            }
+
+            if (selectAutoVentasSeccion) {
+                selectAutoVentasSeccion.addEventListener('change', loadAutorematados);
+            }
 
             const chkIncluirCanceladas = document.getElementById('chk-incluir-canceladas');
             if (chkIncluirCanceladas) {
@@ -792,10 +824,13 @@
             function loadAutorematados() {
                 const tbody = document.getElementById('tbody-ventas-autorematados');
                 if (tbody) {
-                    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>Cargando artículos auto rematados...</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>Cargando artículos auto rematados...</td></tr>';
                 }
 
                 const formData = new FormData(form);
+                if (selectAutoVentasSeccion) {
+                    formData.set('autovaluado_seccion', selectAutoVentasSeccion.value || 'si');
+                }
                 if (chkIncluirCanceladas && chkIncluirCanceladas.checked) {
                     formData.set('incluir_canceladas', '1');
                 }
@@ -818,7 +853,7 @@
                     .catch(err => {
                         console.error('Error cargando ventas autorematados:', err);
                         if (tbody) {
-                            tbody.innerHTML = '<tr><td colspan="10" class="text-center text-danger py-4">Error al cargar el reporte de artículos auto rematados.</td></tr>';
+                            tbody.innerHTML = '<tr><td colspan="11" class="text-center text-danger py-4">Error al cargar el reporte de artículos auto rematados.</td></tr>';
                         }
                     });
             }
@@ -880,7 +915,7 @@
                 updateElementText('auto-res-vendido', formatter.format(sVend));
 
                 if (rows.length === 0) {
-                    tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No se encontraron ventas de artículos auto rematados en el periodo o filtro seleccionado.</td></tr>';
+                    tbody.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">No se encontraron ventas de artículos en el periodo o filtro seleccionado.</td></tr>';
                     if (tfoot) tfoot.classList.add('d-none');
                     return;
                 }
@@ -894,6 +929,9 @@
 
                     const marcaMod = [r.marca, r.modelo].filter(Boolean).join(' • ');
                     const utilidad = Number(r.utilidad || 0);
+                    const autoBadge = Number(r.autovaluado || 0) === 1
+                        ? '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-2"><i class="bi bi-stars me-1"></i>Sí</span>'
+                        : '<span class="badge bg-light text-secondary border rounded-pill px-2">No</span>';
 
                     html += `
                         <tr class="${esCanc ? 'row-cancelada' : ''}">
@@ -913,6 +951,7 @@
                                     ${escapeHtml(r.codigo || ('ID ' + r.cod_varios))}${r.nserie && r.nserie !== 'SS' ? ` • S/N: ${escapeHtml(r.nserie)}` : ''}
                                 </div>
                             </td>
+                            <td class="text-center num-cell">${autoBadge}</td>
                             <td>
                                 <div class="fw-semibold text-dark">${escapeHtml(r.cliente || '-')}</div>
                                 <div class="small text-muted"><i class="bi bi-person-badge me-1"></i>${escapeHtml(r.vendedor || '-')}</div>
@@ -960,7 +999,7 @@
 
                 const headers = [
                     'Sucursal', 'ID_Venta', 'Movimiento', 'Fecha_Venta', 'Estatus', 'Contrato',
-                    'ID_Art', 'Codigo', 'Prenda', 'Marca', 'Modelo', 'No_Serie',
+                    'ID_Art', 'Codigo', 'Prenda', 'Marca', 'Modelo', 'No_Serie', 'Autovaluado',
                     'Cliente', 'Vendedor', 'Tipo_Pago', 'Prestamo', 'Avaluo',
                     'Precio_Lista', 'Descuento', 'Total_Vendido', 'Utilidad',
                     'Fecha_Auto_Remate', 'Fecha_Cancelacion', 'Observaciones'
@@ -970,7 +1009,9 @@
                 const csvRows = rows.map(r => [
                     escCsv(r.sucursal), r.cod_venta, r.cod_movimiento, escCsv(r.f_venta), escCsv(r.estatus_venta),
                     r.contrato, r.cod_varios, escCsv(r.codigo), escCsv(r.prenda), escCsv(r.marca),
-                    escCsv(r.modelo), escCsv(r.nserie), escCsv(r.cliente), escCsv(r.vendedor),
+                    escCsv(r.modelo), escCsv(r.nserie),
+                    escCsv(r.autovaluado_label || (Number(r.autovaluado || 0) === 1 ? 'Sí' : 'No')),
+                    escCsv(r.cliente), escCsv(r.vendedor),
                     escCsv(r.tipo_pago), r.prestamo, r.avaluo, r.precio_lista, r.descuento,
                     r.venta_total, r.utilidad, escCsv(r.p_venta), escCsv(r.f_cancela), escCsv(r.observaciones)
                 ].join(','));

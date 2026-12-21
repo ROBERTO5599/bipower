@@ -285,6 +285,14 @@
                             <option value="autos" {{ request('categoria') === 'autos' ? 'selected' : '' }}>Autos</option>
                         </select>
                     </div>
+                    <div class="col-12 col-sm-6 col-lg-2">
+                        <label class="form-label small fw-semibold text-muted mb-1">Autovaluado</label>
+                        <select name="autovaluado" id="autovaluado" class="form-select form-select-sm">
+                            <option value="todos" {{ request('autovaluado', 'todos') === 'todos' ? 'selected' : '' }}>Todos</option>
+                            <option value="si" {{ request('autovaluado') === 'si' ? 'selected' : '' }}>Sí (Auto-preciado)</option>
+                            <option value="no" {{ request('autovaluado') === 'no' ? 'selected' : '' }}>No (Manual)</option>
+                        </select>
+                    </div>
                     <div class="col-12 col-sm-6 col-lg-2 d-flex gap-2">
                         <button type="submit" class="btn btn-primary btn-sm w-100 fw-bold">
                             <i class="bi bi-funnel-fill me-1"></i>Filtrar
@@ -612,6 +620,7 @@
                                 <th>Fecha Remate</th>
                                 <th>Categoría</th>
                                 <th>Descripción Prenda</th>
+                                <th class="text-center">Autovaluado</th>
                                 <th class="text-end">Préstamo</th>
                                 <th class="text-end">Precio Almoneda</th>
                                 <th class="text-end">Margen %</th>
@@ -620,7 +629,7 @@
                         </thead>
                         <tbody id="tabla-body">
                             <tr>
-                                <td colspan="9" class="text-center py-4 text-muted">
+                                <td colspan="10" class="text-center py-4 text-muted">
                                     <div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>
                                     Cargando información...
                                 </td>
@@ -746,6 +755,11 @@
                 e.preventDefault();
                 fetchData();
             });
+
+            const selectAutovaluado = document.getElementById('autovaluado');
+            if (selectAutovaluado) {
+                selectAutovaluado.addEventListener('change', fetchData);
+            }
 
             // Búsqueda en tabla
             searchInput.addEventListener('input', function () {
@@ -1171,7 +1185,7 @@
                 if (total === 0) {
                     tbody.innerHTML = `
                                 <tr>
-                                    <td colspan="9" class="text-center py-4 text-muted">
+                                    <td colspan="10" class="text-center py-4 text-muted">
                                         <i class="bi bi-inbox fs-3 d-block mb-2"></i>
                                         No se encontraron artículos rematados en el periodo o con los filtros seleccionados.
                                     </td>
@@ -1209,6 +1223,12 @@
                     else if (item.cod_estatus_actual === 11) badgeStatusClass = 'badge-status-credito';
 
                     const margenPesos = item.precio - item.prestamo;
+                    const autoBadge = Number(item.autovaluado) === 1
+                        ? '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-2 py-1 fw-bold">Sí</span>'
+                        : '<span class="badge bg-light text-muted border rounded-pill px-2 py-1">No</span>';
+                    const diasSub = (item.dias_vitrina !== null && item.dias_vitrina !== undefined)
+                        ? `<small class="text-muted d-block mt-1" style="font-size: 0.70rem;">${item.dias_vitrina} d en vitrina</small>`
+                        : '';
 
                     html += `
                                 <tr>
@@ -1220,6 +1240,7 @@
                                     </td>
                                     <td>
                                         <span class="text-dark fw-semibold">${item.fecha_formato}</span>
+                                        ${diasSub}
                                     </td>
                                     <td>
                                         <span class="badge ${badgeCatClass} badge-cat">${item.categoria}</span>
@@ -1232,6 +1253,9 @@
                                         <small class="text-muted text-truncate d-block" style="max-width: 250px; font-size: 0.73rem;" title="${item.observaciones}">
                                             ${item.observaciones || 'Sin observaciones'}
                                         </small>
+                                    </td>
+                                    <td class="text-center">
+                                        ${autoBadge}
                                     </td>
                                     <td class="text-end font-monospace fw-bold text-dark">
                                         ${currencyFormatter.format(item.prestamo)}
@@ -1429,6 +1453,8 @@
                     'Familia',
                     'Descripcion',
                     'Observaciones',
+                    'Autovaluado',
+                    'Dias_en_Vitrina',
                     'Prestamo_Costo',
                     'Precio_Almoneda',
                     'Avaluo',
@@ -1446,6 +1472,8 @@
                     `"${(item.familia || '').replace(/"/g, '""')}"`,
                     `"${(item.descripcion || '').replace(/"/g, '""')}"`,
                     `"${(item.observaciones || '').replace(/"/g, '""')}"`,
+                    item.autovaluado_label || (Number(item.autovaluado) === 1 ? 'Sí' : 'No'),
+                    item.dias_vitrina !== null && item.dias_vitrina !== undefined ? item.dias_vitrina : '',
                     item.prestamo || 0,
                     item.precio || 0,
                     item.avaluo || 0,

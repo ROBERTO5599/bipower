@@ -33,11 +33,23 @@ class VentasController extends Controller
         $fechaFinQuery = \Carbon\Carbon::parse($fechaFinRaw)->endOfDay()->toDateTimeString();
         $sucursalId = $request->input('sucursal_id');
         $regionalUserId = $request->input('regional_user_id');
+        $filtroAutovaluado = strtolower((string) $request->input('autovaluado', 'todos'));
 
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
 
         if ($sucursalId) {
             $sucursales = $sucursales->where('id_valora_mas', $sucursalId);
+        }
+
+        // Detectar en una sola consulta qué bases de sucursal tienen la columna varios.autovaluado
+        $dbsConAutovaluado = collect();
+        if ($sucursales->isNotEmpty()) {
+            $dbNamesCheck = $sucursales->map(fn($s) => 'sistema_prendario_' . $s->id_valora_mas)->values()->all();
+            $phCheck = implode(',', array_fill(0, count($dbNamesCheck), '?'));
+            $dbsConAutovaluado = collect(DB::select(
+                "SELECT TABLE_SCHEMA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA IN ({$phCheck}) AND TABLE_NAME = 'varios' AND COLUMN_NAME = 'autovaluado'",
+                $dbNamesCheck
+            ))->pluck('TABLE_SCHEMA')->flip();
         }
 
         $baseConfig = Config::get('database.connections.mysql');
@@ -132,11 +144,15 @@ class VentasController extends Controller
                 Config::set("database.connections.{$connectionName}", $config);
                 DB::purge($connectionName);
 
+                $tieneColAuto = $dbsConAutovaluado->has($dbName);
+                $autoVariosExpr = $tieneColAuto ? 'COALESCE(va.autovaluado, 0)' : '0';
+                $autoArtExpr = $tieneColAuto ? 'COALESCE(art.autovaluado, 0)' : '0';
+
                 // 1. Obtener Ventas, Utilidad, Descuentos, Efectivo y Tarjeta usando UNION ALL optimizado
                 $rows = DB::connection($connectionName)->select("
                     SELECT ve.cod_tipo_prenda, COALESCE(pre.prenda, 'ALHAJA') as prenda, COALESCE(al.prestamo, 0) as prestamo, COALESCE(dv.descuento, 0) as descuento, 
                            COALESCE(dv.venta10, dv.precio - COALESCE(dv.descuento, 0)) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, COALESCE(al.kilataje, 0) as kilataje, COALESCE(al.cod_prenda, 0) as cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, COALESCE(al.kilataje, 0) as kilataje, COALESCE(al.cod_prenda, 0) as cod_prenda, 0 as autovaluado
                     FROM detalle_venta dv 
                     INNER JOIN ventas ve ON ve.cod_venta = dv.cod_venta
                     LEFT JOIN alhajas al ON al.cod_alhaja = dv.cod_prenda
@@ -146,7 +162,7 @@ class VentasController extends Controller
                     UNION ALL
                     SELECT ve.cod_tipo_prenda, COALESCE(pre.prenda, 'VARIOS') as prenda, COALESCE(va.prestamo, 0) as prestamo, COALESCE(dv.descuento, 0) as descuento, 
                            COALESCE(dv.venta10, dv.precio - COALESCE(dv.descuento, 0)) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, 0 as kilataje, COALESCE(va.cod_prenda, 0) as cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, 0 as kilataje, COALESCE(va.cod_prenda, 0) as cod_prenda, {$autoVariosExpr} as autovaluado
                     FROM detalle_venta dv 
                     INNER JOIN ventas ve ON ve.cod_venta = dv.cod_venta
                     LEFT JOIN varios va ON va.cod_varios = dv.cod_prenda
@@ -156,7 +172,7 @@ class VentasController extends Controller
                     UNION ALL
                     SELECT ve.cod_tipo_prenda, COALESCE(pre.prenda, 'AUTO') as prenda, COALESCE(au.prestamo, 0) as prestamo, COALESCE(dv.descuento, 0) as descuento, 
                            COALESCE(dv.venta10, dv.precio - COALESCE(dv.descuento, 0)) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, 0 as kilataje, COALESCE(au.cod_prenda, 0) as cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'venta' as origen, 0 as kilataje, COALESCE(au.cod_prenda, 0) as cod_prenda, 0 as autovaluado
                     FROM detalle_venta dv 
                     INNER JOIN ventas ve ON ve.cod_venta = dv.cod_venta
                     LEFT JOIN autos au ON au.cod_auto = dv.cod_prenda
@@ -166,7 +182,7 @@ class VentasController extends Controller
                     UNION ALL   
                     SELECT ap.cod_tipo_prenda, COALESCE(pre.prenda, 'ALHAJA') as prenda, COALESCE(al.prestamo, 0) as prestamo, COALESCE(da.descuento, 0) as descuento, 
                            COALESCE(al.precio, apg.monto, ap.total, 0) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, COALESCE(al.kilataje, 0) as kilataje, COALESCE(al.cod_prenda, 0) as cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, COALESCE(al.kilataje, 0) as kilataje, COALESCE(al.cod_prenda, 0) as cod_prenda, 0 as autovaluado
                     FROM apartado_pagos apg 
                     INNER JOIN apartados ap ON ap.cod_apartado = apg.cod_apartado 
                     INNER JOIN detalle_apartado da ON da.cod_apartado = ap.cod_apartado
@@ -177,7 +193,7 @@ class VentasController extends Controller
                     UNION ALL
                     SELECT ap.cod_tipo_prenda, COALESCE(pre.prenda, 'AUTO') as prenda, COALESCE(au.prestamo, 0) as prestamo, COALESCE(da.descuento, 0) as descuento, 
                            COALESCE(au.precio, apg.monto, ap.total, 0) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, 0 as kilataje, COALESCE(au.cod_prenda, 0) as cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, 0 as kilataje, COALESCE(au.cod_prenda, 0) as cod_prenda, 0 as autovaluado
                     FROM apartado_pagos apg 
                     INNER JOIN apartados ap ON ap.cod_apartado = apg.cod_apartado 
                     INNER JOIN detalle_apartado da ON da.cod_apartado = ap.cod_apartado
@@ -188,7 +204,7 @@ class VentasController extends Controller
                     UNION ALL
                     SELECT ap.cod_tipo_prenda, COALESCE(pre.prenda, 'VARIOS') as prenda, COALESCE(va.prestamo, 0) as prestamo, COALESCE(da.descuento, 0) as descuento, 
                            COALESCE(va.precio, apg.monto, ap.total, 0) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, 0 as kilataje, COALESCE(va.cod_prenda, 0) as cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'apartado' as origen, 0 as kilataje, COALESCE(va.cod_prenda, 0) as cod_prenda, {$autoVariosExpr} as autovaluado
                     FROM apartado_pagos apg 
                     INNER JOIN apartados ap ON ap.cod_apartado = apg.cod_apartado
                     INNER JOIN detalle_apartado da ON da.cod_apartado = ap.cod_apartado
@@ -198,7 +214,7 @@ class VentasController extends Controller
                     WHERE mo.cod_tipo_movimiento=12 AND apg.f_cancela IS NULL AND ap.cod_tipo_prenda = 3 AND apg.f_pago BETWEEN ? AND ?
                     UNION ALL
                     SELECT mo.cod_tipo_prenda, COALESCE(pre.prenda, 'VARIOS') as prenda, COALESCE(art.prestamo, 0) as prestamo, 0 as descuento, COALESCE(op.monto_total, 0) as venta10, 
-                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'credito' as origen, 0 as kilataje, COALESCE(art.cod_prenda, 0) as cod_prenda
+                           COALESCE(mo.monto_efectivo, 0) as monto_efectivo, COALESCE(mo.monto_tarjeta, 0) as monto_tarjeta, 'credito' as origen, 0 as kilataje, COALESCE(art.cod_prenda, 0) as cod_prenda, {$autoArtExpr} as autovaluado
                     FROM movimientos mo
                     INNER JOIN creditos op ON op.cod_credito = mo.cod_contrato
                     LEFT JOIN varios art ON art.cod_varios = op.cod_varios
@@ -211,9 +227,15 @@ class VentasController extends Controller
                     $fechaInicio, $fechaFinQuery
                 ]);
 
-                $totalRegistrosProcesados += count($rows);
-
                 foreach ($rows as $r) {
+                    $esAutovaluado = ((int) ($r->autovaluado ?? 0)) === 1;
+                    if (($filtroAutovaluado === 'si' || $filtroAutovaluado === '1') && !$esAutovaluado) {
+                        continue;
+                    }
+                    if (($filtroAutovaluado === 'no' || $filtroAutovaluado === '0') && $esAutovaluado) {
+                        continue;
+                    }
+                    $totalRegistrosProcesados++;
                     
                     $vtaReal = (float) $r->venta10;
                     $descuento = (float) $r->descuento;
@@ -713,6 +735,12 @@ class VentasController extends Controller
         $fechaInicioRaw = $request->input('fecha_inicio', now()->startOfMonth()->toDateString());
         $fechaFinRaw = $request->input('fecha_fin', now()->toDateString());
         $incluirCanceladas = filter_var($request->input('incluir_canceladas', false), FILTER_VALIDATE_BOOLEAN);
+        $filtroAutovaluado = strtolower((string) $request->input('autovaluado_seccion', $request->input('autovaluado', 'si')));
+        if (!in_array($filtroAutovaluado, ['si', '1', 'no', '0', 'todos'], true)) {
+            $filtroAutovaluado = 'si';
+        }
+        $soloSi = ($filtroAutovaluado === 'si' || $filtroAutovaluado === '1');
+        $soloNo = ($filtroAutovaluado === 'no' || $filtroAutovaluado === '0');
 
         $fechaIni = \Carbon\Carbon::parse($fechaInicioRaw)->startOfDay()->toDateTimeString();
         $fechaFinExclusiva = \Carbon\Carbon::parse($fechaFinRaw)->addDay()->startOfDay()->toDateTimeString();
@@ -742,13 +770,22 @@ class VentasController extends Controller
             ]);
         }
 
-        // Detectar en una sola consulta qué bases de sucursal ya tienen la columna varios.autovaluado
+        // Detectar en una sola consulta qué bases existen (tabla varios) y cuáles tienen la columna varios.autovaluado
         $dbNames = $sucursales->map(fn($s) => 'sistema_prendario_' . $s->id_valora_mas)->values()->all();
         $placeholders = implode(',', array_fill(0, count($dbNames), '?'));
-        $dbsConColumna = collect(DB::select(
-            "SELECT TABLE_SCHEMA FROM information_schema.COLUMNS WHERE TABLE_SCHEMA IN ({$placeholders}) AND TABLE_NAME = 'varios' AND COLUMN_NAME = 'autovaluado'",
+        $schemaRows = DB::select(
+            "SELECT TABLE_SCHEMA, COLUMN_NAME FROM information_schema.COLUMNS WHERE TABLE_SCHEMA IN ({$placeholders}) AND TABLE_NAME = 'varios' AND COLUMN_NAME IN ('cod_varios', 'autovaluado')",
             $dbNames
-        ))->pluck('TABLE_SCHEMA')->flip();
+        );
+        $dbsExistentes = [];
+        $dbsConColumna = [];
+        foreach ($schemaRows as $sr) {
+            if ($sr->COLUMN_NAME === 'cod_varios') {
+                $dbsExistentes[$sr->TABLE_SCHEMA] = true;
+            } elseif ($sr->COLUMN_NAME === 'autovaluado') {
+                $dbsConColumna[$sr->TABLE_SCHEMA] = true;
+            }
+        }
 
         $filtroActivo = $incluirCanceladas
             ? ''
@@ -762,13 +799,25 @@ class VentasController extends Controller
         foreach ($sucursales as $sucursal) {
             $sId = (int) $sucursal->id_valora_mas;
             $db = 'sistema_prendario_' . $sId;
-            if (!$dbsConColumna->has($db)) {
+            if (!isset($dbsExistentes[$db])) {
+                continue;
+            }
+            $tieneColumna = isset($dbsConColumna[$db]);
+            if ($soloSi && !$tieneColumna) {
                 continue;
             }
             $sucNamesById[$sId] = $sucursal->nombre;
+            $autoExpr = $tieneColumna ? 'COALESCE(va.autovaluado, 0)' : '0';
+            $autoWhere = '';
+            if ($soloSi) {
+                $autoWhere = ' AND COALESCE(va.autovaluado, 0) = 1 ';
+            } elseif ($soloNo && $tieneColumna) {
+                $autoWhere = ' AND COALESCE(va.autovaluado, 0) = 0 ';
+            }
 
             $unions[] = "SELECT
                     {$sId} AS suc_id,
+                    {$autoExpr} AS autovaluado,
                     ve.cod_venta,
                     ve.cod_movimiento,
                     ve.f_venta,
@@ -807,7 +856,7 @@ class VentasController extends Controller
                 LEFT JOIN `{$db}`.movimientos mo ON mo.cod_movimiento = ve.cod_movimiento
                 LEFT JOIN `{$db}`.tipo_pago tp ON tp.cod_tipo_pago = mo.cod_tipo_pago
                 WHERE ve.cod_tipo_prenda = 3
-                  AND COALESCE(va.autovaluado, 0) = 1
+                  {$autoWhere}
                   AND ve.f_venta >= ?
                   AND ve.f_venta < ?
                   {$filtroActivo}";
@@ -826,8 +875,11 @@ class VentasController extends Controller
                     $descuento = round((float) $r->descuento, 2);
                     $ventaTotal = round((float) $r->venta_total, 2);
 
+                    $esAuto = ((int) ($r->autovaluado ?? 0)) === 1;
                     $registros[] = [
                         'sucursal' => $sucNamesById[(int) $r->suc_id] ?? ('Sucursal ' . $r->suc_id),
+                        'autovaluado' => $esAuto ? 1 : 0,
+                        'autovaluado_label' => $esAuto ? 'Sí' : 'No',
                         'cod_venta' => (int) $r->cod_venta,
                         'cod_movimiento' => (int) $r->cod_movimiento,
                         'f_venta' => $r->f_venta ? \Carbon\Carbon::parse($r->f_venta)->format('d/m/Y') : '-',
@@ -896,6 +948,7 @@ class VentasController extends Controller
 
         return response()->json([
             'success' => true,
+            'autovaluado_filtro' => $soloSi ? 'si' : ($soloNo ? 'no' : 'todos'),
             'resumen' => [
                 'vigentes' => $vigentes,
                 'canceladas' => $canceladas,

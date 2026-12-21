@@ -74,6 +74,18 @@
             font-variant-numeric: tabular-nums;
             white-space: nowrap;
         }
+
+        .row-fecha-active {
+            background-color: rgba(13, 110, 253, 0.08) !important;
+        }
+
+        .obs-truncate {
+            max-width: 210px;
+            white-space: nowrap;
+            overflow: hidden;
+            text-overflow: ellipsis;
+            display: block;
+        }
     </style>
 @endsection
 
@@ -88,10 +100,16 @@
 </div>
 
 <div class="container-fluid p-4" id="dashboard-content" style="display: none;">
-    <div class="row mb-4">
-        <div class="col-12">
-            <h4 class="title fw-bold text-dark">Inventario y Piso de Venta</h4>
-            <p class="text-muted">Control de valor, rotación y antigüedad del inventario en piso</p>
+    <div class="row mb-4 align-items-center">
+        <div class="col-12 col-md-8">
+            <h4 class="title fw-bold text-dark mb-1">Inventario y Piso de Venta</h4>
+            <p class="text-muted mb-0">Control de valor, rotación y antigüedad del inventario en piso</p>
+        </div>
+        <div class="col-12 col-md-4 text-md-end mt-2 mt-md-0">
+            <a href="#seccion-autovaluados" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
+                <i class="bi bi-stars me-1"></i> Mercancía Autovaluada
+                <span class="badge bg-primary text-white ms-1 rounded-pill" id="badge-shortcut-auto-piso">0 en piso</span>
+            </a>
         </div>
     </div>
 
@@ -100,10 +118,10 @@
         <div class="card-body p-4">
             <form id="filter-form" class="row g-3">
                 @if(auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin')
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label fw-semibold">Regional</label>
                     <select name="regional_user_id" id="regional_user_id" class="form-select" onchange="const url = new URL(window.location.href); if(this.value){ url.searchParams.set('regional_user_id', this.value); } else { url.searchParams.delete('regional_user_id'); } url.searchParams.delete('sucursal_id'); window.location.href = url.toString();">
-                        <option value="">-- Todos los Regionales --</option>
+                        <option value="">-- Todos --</option>
                         @foreach($regionales ?? [] as $reg)
                             <option value="{{ $reg->id }}" {{ (isset($regionalUserId) && $regionalUserId == $reg->id) ? 'selected' : '' }}>
                                 {{ $reg->nombre_completo }}
@@ -112,7 +130,7 @@
                     </select>
                 </div>
                 @endif
-                <div class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-3' : 'col-md-4' }}">
+                <div class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-2' : 'col-md-3' }}">
                     <label class="form-label fw-semibold">Sucursal</label>
                     <select name="sucursal_id" id="sucursal_id" class="form-select">
                         <option value="">-- Todas las Sucursales --</option>
@@ -123,13 +141,21 @@
                         @endforeach
                     </select>
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label fw-semibold">Fecha Desde</label>
                     <input type="date" name="fecha_inicio" id="fecha_inicio" value="{{ $fechaInicio }}" class="form-control">
                 </div>
-                <div class="col-md-3">
+                <div class="col-md-2">
                     <label class="form-label fw-semibold">Fecha Hasta</label>
                     <input type="date" name="fecha_fin" id="fecha_fin" value="{{ substr($fechaFin, 0, 10) }}" class="form-control">
+                </div>
+                <div class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-2' : 'col-md-3' }}">
+                    <label class="form-label fw-semibold">Autovaluado</label>
+                    <select name="autovaluado" id="autovaluado" class="form-select">
+                        <option value="todos" {{ request('autovaluado', 'todos') === 'todos' ? 'selected' : '' }}>-- Todos --</option>
+                        <option value="si" {{ request('autovaluado') === 'si' ? 'selected' : '' }}>Sí (Auto-preciado)</option>
+                        <option value="no" {{ request('autovaluado') === 'no' ? 'selected' : '' }}>No (Manual)</option>
+                    </select>
                 </div>
                 <div class="col-md-2 d-flex align-items-end">
                     <button type="submit" class="btn btn-primary w-100 fw-bold">
@@ -378,14 +404,193 @@
                                     <th class="ps-4 py-3 text-uppercase text-muted small fw-bold">Artículo</th>
                                     <th class="py-3 text-uppercase text-muted small fw-bold">Familia</th>
                                     <th class="py-3 text-uppercase text-muted small fw-bold">Sucursal</th>
+                                    <th class="py-3 text-uppercase text-muted small fw-bold text-center">Autovaluado</th>
                                     <th class="py-3 text-uppercase text-muted small fw-bold text-end">Valor Inv.</th>
                                     <th class="pe-4 py-3 text-uppercase text-muted small fw-bold text-center">Días en Piso</th>
                                 </tr>
                             </thead>
                             <tbody id="top-articulos-body">
-                                <tr><td colspan="5" class="text-center text-muted py-3">Cargando datos...</td></tr>
+                                <tr><td colspan="6" class="text-center text-muted py-3">Cargando datos...</td></tr>
                             </tbody>
                         </table>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- SEGUIMIENTO DE MERCANCÍA QUE SE PRECIA SOLA (AUTOVALUADOS) -->
+    <div class="row mb-4" id="seccion-autovaluados">
+        <div class="col-12">
+            <div class="card shadow-sm border-0 rounded-3 border-top border-primary border-3">
+                <div class="card-header bg-white border-bottom py-3 px-4">
+                    <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-3">
+                        <div>
+                            <span class="badge bg-primary bg-opacity-10 text-primary me-2">
+                                <i class="bi bi-stars me-1"></i>Auto-Preciado / Autovaluado
+                            </span>
+                            <h5 class="fw-bold text-dark d-inline mb-0">Seguimiento de Mercancía que se Precia Sola</h5>
+                            <div class="text-muted small mt-1">
+                                Control de piezas autovaluadas por fecha de salida a vitrina: cuántas salieron, cuántas ya se vendieron y cuántas siguen en piso con sus días en vitrina.
+                            </div>
+                        </div>
+                        <div class="d-flex flex-wrap align-items-center gap-2">
+                            <div class="input-group input-group-sm" style="width: auto;">
+                                <span class="input-group-text bg-light fw-semibold text-muted">Autovaluado</span>
+                                <select id="filtro-auto-piso-seccion" class="form-select form-select-sm fw-semibold">
+                                    <option value="si" selected>Sí</option>
+                                    <option value="no">No</option>
+                                    <option value="todos">Todos</option>
+                                </select>
+                            </div>
+                            <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="btn-exportar-auto-piso">
+                                <i class="bi bi-file-earmark-excel me-1"></i> Exportar Excel
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- 5 KPIs de Cohorte Autovaluada -->
+                    <div class="row g-2">
+                        <div class="col-6 col-md-4 col-xl">
+                            <div class="p-3 rounded-3 bg-light border h-100">
+                                <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Salieron a Vitrina</small>
+                                <div class="d-flex align-items-baseline gap-2 mt-1">
+                                    <span class="fw-bold text-dark fs-4 num-cell" id="auto-kpi-salieron">0</span>
+                                    <small class="text-muted">piezas</small>
+                                </div>
+                                <small class="text-muted num-cell d-block" id="auto-kpi-salieron-val">Precio auto: $0.00</small>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4 col-xl">
+                            <div class="p-3 rounded-3 bg-success bg-opacity-10 border border-success border-opacity-25 h-100">
+                                <small class="text-success text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Vendidas (de esas)</small>
+                                <div class="d-flex align-items-baseline gap-2 mt-1">
+                                    <span class="fw-bold text-success fs-4 num-cell" id="auto-kpi-vendidas">0</span>
+                                    <span class="badge bg-success rounded-pill" id="auto-kpi-pct-vendidas">0%</span>
+                                </div>
+                                <small class="text-success num-cell d-block" id="auto-kpi-vendidas-sub">$0.00 • Prom: 0 d</small>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-4 col-xl">
+                            <div class="p-3 rounded-3 bg-warning bg-opacity-10 border border-warning border-opacity-25 h-100">
+                                <small class="text-warning-emphasis text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Quedan en Piso de Venta</small>
+                                <div class="d-flex align-items-baseline gap-2 mt-1">
+                                    <span class="fw-bold text-dark fs-4 num-cell" id="auto-kpi-en-piso">0</span>
+                                    <small class="text-muted fw-semibold num-cell" id="auto-kpi-dias-vitrina">Prom: 0 d en vitrina</small>
+                                </div>
+                                <small class="text-muted num-cell d-block" id="auto-kpi-piso-val">Valor vitrina: $0.00</small>
+                            </div>
+                        </div>
+                        <div class="col-6 col-md-6 col-xl">
+                            <div class="p-3 rounded-3 bg-info bg-opacity-10 border border-info border-opacity-25 h-100">
+                                <small class="text-info-emphasis text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Apartadas</small>
+                                <div class="d-flex align-items-baseline gap-2 mt-1">
+                                    <span class="fw-bold text-dark fs-4 num-cell" id="auto-kpi-apartadas">0</span>
+                                    <small class="text-muted">piezas</small>
+                                </div>
+                                <small class="text-muted d-block">Separadas en sucursal</small>
+                            </div>
+                        </div>
+                        <div class="col-12 col-md-6 col-xl">
+                            <div class="p-3 rounded-3 bg-light border h-100">
+                                <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Rescatadas / Otras</small>
+                                <div class="d-flex align-items-baseline gap-2 mt-1">
+                                    <span class="fw-bold text-secondary fs-4 num-cell" id="auto-kpi-rescatadas">0</span>
+                                    <small class="text-muted">piezas</small>
+                                </div>
+                                <small class="text-muted d-block">Refrendo / Desempeño / Bajas</small>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+
+                <div class="card-body p-4">
+                    <!-- TABLA 1: RESUMEN POR FECHA DE SALIDA -->
+                    <div class="mb-4">
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div>
+                                <h6 class="fw-bold text-dark mb-0">
+                                    <i class="bi bi-calendar3 text-primary me-1"></i> Resumen por Fecha de Salida a Vitrina
+                                </h6>
+                                <small class="text-muted">Haz clic en cualquier fecha para filtrar el detalle de piezas de ese día</small>
+                            </div>
+                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill d-none" id="btn-limpiar-fecha-auto">
+                                <i class="bi bi-x-circle me-1"></i> Mostrar todas las fechas
+                            </button>
+                        </div>
+                        <div class="table-responsive border rounded-3" style="max-height: 260px; overflow-y: auto;">
+                            <table class="table table-hover table-piso mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Fecha de Salida</th>
+                                        <th class="text-center">Salieron</th>
+                                        <th class="text-center">Vendidas</th>
+                                        <th style="width: 130px;">% Vendido</th>
+                                        <th class="text-center">Quedan en Piso</th>
+                                        <th class="text-center">Apartadas</th>
+                                        <th class="text-center">Rescatadas</th>
+                                        <th class="text-center">Prom. Días Vitrina</th>
+                                        <th class="text-end">Valor en Piso</th>
+                                        <th class="text-end">Valor Vendido</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-auto-por-fecha">
+                                    <tr>
+                                        <td colspan="10" class="text-center text-muted py-4">Cargando resumen por fecha...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+
+                    <!-- TABLA 2: DETALLE PIEZA POR PIEZA -->
+                    <div>
+                        <div class="d-flex flex-wrap align-items-center justify-content-between gap-2 mb-2">
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <h6 class="fw-bold text-dark mb-0">
+                                    <i class="bi bi-box-seam text-warning me-1"></i> Detalle de Piezas Autovaluadas
+                                </h6>
+                                <span class="badge bg-primary bg-opacity-10 text-primary" id="badge-auto-piezas-count">0 piezas</span>
+                                <span class="badge bg-info text-dark d-none" id="badge-auto-fecha-activa"></span>
+                            </div>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <div class="btn-group btn-group-sm" role="group">
+                                    <button type="button" class="btn btn-outline-secondary active btn-auto-est" data-est="todas">Todas</button>
+                                    <button type="button" class="btn btn-outline-warning btn-auto-est" data-est="en_piso">En Piso</button>
+                                    <button type="button" class="btn btn-outline-success btn-auto-est" data-est="vendida">Vendidas</button>
+                                    <button type="button" class="btn btn-outline-info btn-auto-est" data-est="apartada">Apartadas</button>
+                                    <button type="button" class="btn btn-outline-dark btn-auto-est" data-est="rescatada">Rescatadas</button>
+                                </div>
+                                <div class="input-group input-group-sm" style="width: 230px;">
+                                    <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" class="form-control" id="buscador-auto-piezas" placeholder="Buscar prenda, marca, código...">
+                                </div>
+                            </div>
+                        </div>
+
+                        <div class="table-responsive border rounded-3" style="max-height: 430px; overflow-y: auto;">
+                            <table class="table table-hover table-piso mb-0">
+                                <thead>
+                                    <tr>
+                                        <th>Sucursal</th>
+                                        <th class="text-center">Fecha Salida</th>
+                                        <th>Artículo / Código</th>
+                                        <th class="text-center">Autovaluado</th>
+                                        <th class="text-center">Estatus Actual</th>
+                                        <th class="text-center">Días en Vitrina</th>
+                                        <th class="text-end">Préstamo / Avalúo</th>
+                                        <th class="text-end">Precio Auto</th>
+                                        <th class="text-end">Vendido / Utilidad</th>
+                                        <th>Observaciones</th>
+                                    </tr>
+                                </thead>
+                                <tbody id="tbody-auto-piezas">
+                                    <tr>
+                                        <td colspan="10" class="text-center text-muted py-4">Cargando piezas autovaluadas...</td>
+                                    </tr>
+                                </tbody>
+                            </table>
+                        </div>
                     </div>
                 </div>
             </div>
@@ -442,12 +647,20 @@
         let cachedCategorias = [];
         let cachedChartCategorias = null;
 
+        // Estado para Mercancía Autovaluada
+        let cachedAutoPorFecha = [];
+        let cachedAutoPiezas = [];
+        let filtroAutoEstado = 'todas';
+        let filtroAutoFecha = '';
+
         const formatter = new Intl.NumberFormat('es-MX', { style: 'currency', currency: 'MXN' });
         const numberFormatter = new Intl.NumberFormat('es-MX', { minimumFractionDigits: 0, maximumFractionDigits: 0 });
 
         const overlay = document.getElementById('loading-overlay');
         const dashboard = document.getElementById('dashboard-content');
         const form = document.getElementById('filter-form');
+        const selectAutovaluadoGlobal = document.getElementById('autovaluado');
+        const selectAutoPisoSeccion = document.getElementById('filtro-auto-piso-seccion');
 
         loadData();
 
@@ -455,6 +668,21 @@
             e.preventDefault();
             loadData();
         });
+
+        if (selectAutovaluadoGlobal) {
+            selectAutovaluadoGlobal.addEventListener('change', function() {
+                if (selectAutoPisoSeccion && (this.value === 'si' || this.value === 'no')) {
+                    selectAutoPisoSeccion.value = this.value;
+                }
+                loadData();
+            });
+        }
+
+        if (selectAutoPisoSeccion) {
+            selectAutoPisoSeccion.addEventListener('change', function() {
+                loadAutovaluados();
+            });
+        }
 
         function loadData() {
             overlay.style.display = 'flex';
@@ -478,7 +706,303 @@
                     overlay.style.display = 'none';
                     dashboard.style.display = 'block';
                     dashboard.style.opacity = '1';
+                    loadAutovaluados();
                 });
+        }
+
+        function loadAutovaluados() {
+            const tbodyFecha = document.getElementById('tbody-auto-por-fecha');
+            const tbodyPiezas = document.getElementById('tbody-auto-piezas');
+            if (tbodyFecha) {
+                tbodyFecha.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>Cargando mercancía autovaluada...</td></tr>';
+            }
+            if (tbodyPiezas) {
+                tbodyPiezas.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4"><div class="spinner-border spinner-border-sm text-primary me-2" role="status"></div>Cargando piezas...</td></tr>';
+            }
+
+            const formData = new FormData(form);
+            if (selectAutoPisoSeccion) {
+                formData.set('autovaluado_seccion', selectAutoPisoSeccion.value || 'si');
+            }
+            const urlParams = new URLSearchParams(formData).toString();
+
+            fetch(`{{ route('inventario-piso.autovaluados') }}?${urlParams}`, {
+                headers: {
+                    'X-Requested-With': 'XMLHttpRequest',
+                    'Accept': 'application/json'
+                }
+            })
+                .then(r => {
+                    if (!r.ok) throw new Error(`HTTP ${r.status}`);
+                    return r.json();
+                })
+                .then(data => {
+                    const res = data.resumen || {};
+                    cachedAutoPorFecha = data.por_fecha || [];
+                    cachedAutoPiezas = data.piezas || [];
+                    filtroAutoFecha = '';
+
+                    updateElementText('auto-kpi-salieron', numberFormatter.format(res.total_salieron || 0));
+                    updateElementText('auto-kpi-salieron-val', `Precio auto: ${formatter.format(res.valor_salieron_precio || 0)}`);
+
+                    updateElementText('auto-kpi-vendidas', numberFormatter.format(res.vendidas || 0));
+                    updateElementText('auto-kpi-pct-vendidas', `${Number(res.pct_vendidas || 0).toFixed(1)}%`);
+                    updateElementText('auto-kpi-vendidas-sub', `${formatter.format(res.valor_vendido || 0)} • Prom: ${Number(res.prom_dias_venta || 0).toFixed(1)} d`);
+
+                    updateElementText('auto-kpi-en-piso', numberFormatter.format(res.en_piso || 0));
+                    updateElementText('auto-kpi-dias-vitrina', `Prom: ${Number(res.prom_dias_vitrina || 0).toFixed(1)} d en vitrina`);
+                    updateElementText('auto-kpi-piso-val', `Valor vitrina: ${formatter.format(res.valor_piso_precio || 0)}`);
+                    updateElementText('badge-shortcut-auto-piso', `${numberFormatter.format(res.en_piso || 0)} en piso`);
+
+                    updateElementText('auto-kpi-apartadas', numberFormatter.format(res.apartadas || 0));
+                    updateElementText('auto-kpi-rescatadas', numberFormatter.format((res.rescatadas || 0) + (res.otras || 0)));
+
+                    renderAutoPorFecha();
+                    renderAutoPiezas();
+                })
+                .catch(err => {
+                    console.error('Error cargando mercancía autovaluada:', err);
+                    if (tbodyFecha) tbodyFecha.innerHTML = '<tr><td colspan="10" class="text-center text-danger py-4">Error al cargar resumen por fecha.</td></tr>';
+                    if (tbodyPiezas) tbodyPiezas.innerHTML = '<tr><td colspan="10" class="text-center text-danger py-4">Error al cargar piezas autovaluadas.</td></tr>';
+                });
+        }
+
+        function renderAutoPorFecha() {
+            const tbody = document.getElementById('tbody-auto-por-fecha');
+            const btnReset = document.getElementById('btn-limpiar-fecha-auto');
+            if (!tbody) return;
+
+            if (btnReset) {
+                btnReset.classList.toggle('d-none', !filtroAutoFecha);
+            }
+
+            if (!cachedAutoPorFecha.length) {
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No salieron piezas autovaluadas a vitrina en el periodo seleccionado.</td></tr>';
+                return;
+            }
+
+            let html = '';
+            cachedAutoPorFecha.forEach(f => {
+                const isActive = filtroAutoFecha === f.fecha;
+                const pct = Math.min(100, Math.max(0, Number(f.pct_vendidas || 0)));
+                const diasProm = Number(f.prom_dias_vitrina || 0);
+                const diasBadge = f.en_piso === 0
+                    ? '<span class="text-muted small">-</span>'
+                    : `<span class="badge ${diasProm > 60 ? 'bg-danger-subtle text-danger-emphasis border border-danger-subtle' : (diasProm > 30 ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' : 'bg-success-subtle text-success-emphasis border border-success-subtle')} rounded-pill px-2 py-1 fw-semibold">${diasProm.toFixed(0)} d</span>`;
+
+                html += `
+                    <tr class="cursor-pointer ${isActive ? 'row-fecha-active' : ''}" data-fecha="${f.fecha}" title="Clic para filtrar piezas del ${f.fecha_formato}">
+                        <td class="fw-bold text-dark num-cell">
+                            <i class="bi bi-calendar-event text-primary me-1"></i>${escapeHtml(f.fecha_formato)}
+                        </td>
+                        <td class="text-center fw-bold num-cell">${numberFormatter.format(f.salieron)}</td>
+                        <td class="text-center fw-bold text-success num-cell">${numberFormatter.format(f.vendidas)}</td>
+                        <td>
+                            <div class="d-flex align-items-center gap-2">
+                                <div class="progress flex-grow-1" style="height: 6px;">
+                                    <div class="progress-bar bg-success" style="width: ${pct}%"></div>
+                                </div>
+                                <span class="small fw-semibold text-secondary num-cell" style="min-width: 38px;">${pct.toFixed(1)}%</span>
+                            </div>
+                        </td>
+                        <td class="text-center fw-bold text-warning-emphasis num-cell">${numberFormatter.format(f.en_piso)}</td>
+                        <td class="text-center text-info-emphasis fw-semibold num-cell">${numberFormatter.format(f.apartadas)}</td>
+                        <td class="text-center text-muted num-cell">${numberFormatter.format((f.rescatadas || 0) + (f.otras || 0))}</td>
+                        <td class="text-center num-cell">${diasBadge}</td>
+                        <td class="text-end fw-semibold num-cell">${formatter.format(f.valor_piso || 0)}</td>
+                        <td class="text-end fw-bold text-success num-cell">${formatter.format(f.valor_vendido || 0)}</td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+
+            tbody.querySelectorAll('tr[data-fecha]').forEach(tr => {
+                tr.addEventListener('click', function () {
+                    const f = this.getAttribute('data-fecha');
+                    filtroAutoFecha = (filtroAutoFecha === f) ? '' : f;
+                    renderAutoPorFecha();
+                    renderAutoPiezas();
+                });
+            });
+        }
+
+        function getAutoPiezasFiltradas() {
+            const q = (document.getElementById('buscador-auto-piezas')?.value || '').toLowerCase().trim();
+            return cachedAutoPiezas.filter(p => {
+                if (filtroAutoFecha && p.fecha_salida !== filtroAutoFecha) return false;
+                if (filtroAutoEstado === 'rescatada') {
+                    if (p.estado_grupo !== 'rescatada' && p.estado_grupo !== 'otra') return false;
+                } else if (filtroAutoEstado !== 'todas') {
+                    if (p.estado_grupo !== filtroAutoEstado) return false;
+                }
+                if (q) {
+                    const hit = (p.sucursal && p.sucursal.toLowerCase().includes(q)) ||
+                        (p.prenda && p.prenda.toLowerCase().includes(q)) ||
+                        (p.marca && p.marca.toLowerCase().includes(q)) ||
+                        (p.modelo && p.modelo.toLowerCase().includes(q)) ||
+                        (p.codigo && p.codigo.toLowerCase().includes(q)) ||
+                        (p.nserie && p.nserie.toLowerCase().includes(q)) ||
+                        String(p.contrato || '').includes(q);
+                    if (!hit) return false;
+                }
+                return true;
+            });
+        }
+
+        function renderAutoPiezas() {
+            const tbody = document.getElementById('tbody-auto-piezas');
+            const badgeCount = document.getElementById('badge-auto-piezas-count');
+            const badgeFecha = document.getElementById('badge-auto-fecha-activa');
+            if (!tbody) return;
+
+            const rows = getAutoPiezasFiltradas();
+            if (badgeCount) {
+                badgeCount.textContent = `${numberFormatter.format(rows.length)} ${rows.length === 1 ? 'pieza' : 'piezas'}`;
+            }
+            if (badgeFecha) {
+                if (filtroAutoFecha) {
+                    const matchF = cachedAutoPorFecha.find(x => x.fecha === filtroAutoFecha);
+                    badgeFecha.classList.remove('d-none');
+                    badgeFecha.textContent = `Fecha: ${matchF ? matchF.fecha_formato : filtroAutoFecha}`;
+                } else {
+                    badgeFecha.classList.add('d-none');
+                    badgeFecha.textContent = '';
+                }
+            }
+
+            if (!rows.length) {
+                tbody.innerHTML = '<tr><td colspan="10" class="text-center text-muted py-4">No se encontraron piezas con los filtros seleccionados.</td></tr>';
+                return;
+            }
+
+            let html = '';
+            rows.forEach(p => {
+                let badgeEst = '<span class="badge bg-secondary">OTRA</span>';
+                if (p.estado_grupo === 'en_piso') {
+                    badgeEst = '<span class="badge bg-warning text-dark">EN PISO DE VENTA</span>';
+                } else if (p.estado_grupo === 'vendida') {
+                    badgeEst = `<span class="badge bg-success">${escapeHtml(p.estado_label)}</span>`;
+                } else if (p.estado_grupo === 'apartada') {
+                    badgeEst = '<span class="badge bg-info text-dark">APARTADA</span>';
+                } else if (p.estado_grupo === 'rescatada') {
+                    badgeEst = `<span class="badge bg-light text-secondary border">${escapeHtml(p.estado_label)}</span>`;
+                }
+
+                let diasHtml = '<span class="text-muted">-</span>';
+                if (p.estado_grupo === 'en_piso' || p.estado_grupo === 'apartada') {
+                    const d = Number(p.dias_vitrina || 0);
+                    const cls = d > 60
+                        ? 'bg-danger-subtle text-danger-emphasis border border-danger-subtle'
+                        : (d > 30
+                            ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle'
+                            : (d > 15
+                                ? 'bg-info-subtle text-info-emphasis border border-info-subtle'
+                                : 'bg-success-subtle text-success-emphasis border border-success-subtle'));
+                    diasHtml = `<span class="badge ${cls} rounded-pill px-2 py-1 fw-semibold">${d} ${d === 1 ? 'día' : 'días'}</span>`;
+                } else if (p.estado_grupo === 'vendida') {
+                    const dv = p.dias_venta !== null && p.dias_venta !== undefined ? `${p.dias_venta} d` : '-';
+                    diasHtml = `<div class="fw-semibold text-success small">Vendida en ${dv}</div><div class="small text-muted">${escapeHtml(p.f_venta_formato)}</div>`;
+                }
+
+                const marcaMod = [p.marca, p.modelo].filter(Boolean).join(' • ');
+                const vendidoHtml = p.estado_grupo === 'vendida'
+                    ? `<div class="fw-bold text-success">${formatter.format(p.venta_total || 0)}</div><div class="small ${p.utilidad >= 0 ? 'text-primary' : 'text-danger'}">Ut: ${formatter.format(p.utilidad || 0)}</div>`
+                    : `<div class="text-muted small">Sin vender</div>`;
+
+                const autoBadge = Number(p.autovaluado || 0) === 1
+                    ? '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-2"><i class="bi bi-stars me-1"></i>Sí</span>'
+                    : '<span class="badge bg-light text-secondary border rounded-pill px-2">No</span>';
+
+                html += `
+                    <tr>
+                        <td class="fw-semibold num-cell">${escapeHtml(p.sucursal)}</td>
+                        <td class="text-center num-cell fw-semibold">${escapeHtml(p.fecha_salida_formato)}</td>
+                        <td>
+                            <div class="fw-bold text-dark">${escapeHtml(p.prenda)}</div>
+                            ${marcaMod ? `<div class="small text-muted">${escapeHtml(marcaMod)}</div>` : ''}
+                            <div class="small font-monospace text-secondary">
+                                ${escapeHtml(p.codigo || ('ID ' + p.cod_varios))}${p.contrato ? ` • Cont: ${p.contrato}` : ''}
+                            </div>
+                        </td>
+                        <td class="text-center num-cell">${autoBadge}</td>
+                        <td class="text-center num-cell">${badgeEst}</td>
+                        <td class="text-center num-cell">${diasHtml}</td>
+                        <td class="text-end num-cell">
+                            <div class="fw-semibold">${formatter.format(p.prestamo || 0)}</div>
+                            <div class="small text-muted">Aval: ${formatter.format(p.avaluo || 0)}</div>
+                        </td>
+                        <td class="text-end fw-bold text-dark num-cell">${formatter.format(p.precio_auto || 0)}</td>
+                        <td class="text-end num-cell">${vendidoHtml}</td>
+                        <td>
+                            <span class="obs-truncate small text-muted" title="${escapeHtml(p.observaciones || '')}">${escapeHtml(p.observaciones || '-')}</span>
+                        </td>
+                    </tr>
+                `;
+            });
+            tbody.innerHTML = html;
+        }
+
+        // Eventos filtros y exportación de Mercancía Autovaluada
+        document.querySelectorAll('.btn-auto-est').forEach(btn => {
+            btn.addEventListener('click', function () {
+                document.querySelectorAll('.btn-auto-est').forEach(b => b.classList.remove('active'));
+                this.classList.add('active');
+                filtroAutoEstado = this.getAttribute('data-est');
+                renderAutoPiezas();
+            });
+        });
+
+        const buscadorAutoPiezas = document.getElementById('buscador-auto-piezas');
+        if (buscadorAutoPiezas) {
+            buscadorAutoPiezas.addEventListener('input', renderAutoPiezas);
+        }
+
+        const btnLimpiarFechaAuto = document.getElementById('btn-limpiar-fecha-auto');
+        if (btnLimpiarFechaAuto) {
+            btnLimpiarFechaAuto.addEventListener('click', function () {
+                filtroAutoFecha = '';
+                renderAutoPorFecha();
+                renderAutoPiezas();
+            });
+        }
+
+        const btnExportAutoPiso = document.getElementById('btn-exportar-auto-piso');
+        if (btnExportAutoPiso) {
+            btnExportAutoPiso.addEventListener('click', function () {
+                const rows = getAutoPiezasFiltradas();
+                if (!rows.length) {
+                    alert('No hay piezas autovaluadas para exportar.');
+                    return;
+                }
+                const headers = [
+                    'Sucursal', 'Fecha_Salida_Vitrina', 'Contrato', 'ID_Art', 'Codigo',
+                    'Prenda', 'Marca', 'Modelo', 'No_Serie', 'Autovaluado', 'Estatus_Actual',
+                    'Dias_en_Vitrina', 'Fecha_Venta', 'Vendedor', 'Prestamo',
+                    'Avaluo', 'Precio_Auto', 'Total_Vendido', 'Utilidad', 'Observaciones'
+                ];
+                const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+                const csvRows = rows.map(p => [
+                    escCsv(p.sucursal), escCsv(p.fecha_salida_formato), p.contrato, p.cod_varios,
+                    escCsv(p.codigo), escCsv(p.prenda), escCsv(p.marca), escCsv(p.modelo),
+                    escCsv(p.nserie), escCsv(p.autovaluado_label || (Number(p.autovaluado || 0) === 1 ? 'Sí' : 'No')),
+                    escCsv(p.estado_label),
+                    p.dias_vitrina !== null && p.dias_vitrina !== undefined ? p.dias_vitrina : '',
+                    escCsv(p.f_venta_formato), escCsv(p.vendedor),
+                    p.prestamo, p.avaluo, p.precio_auto, p.venta_total, p.utilidad,
+                    escCsv(p.observaciones)
+                ].join(','));
+
+                const csvContent = '\uFEFF' + [headers.join(','), ...csvRows].join('\r\n');
+                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `Mercancia_Autovaluada_Piso_${new Date().toISOString().split('T')[0]}.csv`;
+                document.body.appendChild(a);
+                a.click();
+                document.body.removeChild(a);
+                URL.revokeObjectURL(url);
+            });
         }
 
         function updateElementText(id, text) {
@@ -625,6 +1149,10 @@
                     const codPrenda = item.cod_prenda;
                     let badgeClass = item.dias > 150 ? 'bg-dark text-white' : (item.dias > 90 ? 'bg-danger' : (item.dias > 60 ? 'bg-warning text-dark' : 'bg-secondary'));
                     
+                    const autoBadgeTop = Number(item.autovaluado || 0) === 1
+                        ? '<span class="badge bg-primary bg-opacity-10 text-primary border border-primary border-opacity-25 rounded-pill px-2"><i class="bi bi-stars me-1"></i>Sí</span>'
+                        : '<span class="badge bg-light text-secondary border rounded-pill px-2">No</span>';
+
                     if (codPrenda) {
                         tr.className = 'cursor-pointer';
                         tr.title = 'Haz clic para ver marcas';
@@ -634,6 +1162,7 @@
                             </td>
                             <td class="py-3 text-muted">${escapeHtml(item.familia)}</td>
                             <td class="py-3">${escapeHtml(item.sucursal)}</td>
+                            <td class="py-3 text-center">${autoBadgeTop}</td>
                             <td class="py-3 text-end fw-bold text-success">${formatter.format(item.valor)}</td>
                             <td class="pe-4 py-3 text-center">
                                 <span class="badge ${badgeClass} rounded-pill px-3 py-2">${item.dias} días</span>
@@ -647,6 +1176,7 @@
                             <td class="ps-4 py-3 fw-bold text-dark">${escapeHtml(item.articulo || item.id)}</td>
                             <td class="py-3 text-muted">${escapeHtml(item.familia)}</td>
                             <td class="py-3">${escapeHtml(item.sucursal)}</td>
+                            <td class="py-3 text-center">${autoBadgeTop}</td>
                             <td class="py-3 text-end fw-bold text-success">${formatter.format(item.valor)}</td>
                             <td class="pe-4 py-3 text-center">
                                 <span class="badge ${badgeClass} rounded-pill px-3 py-2">${item.dias} días</span>
@@ -656,7 +1186,7 @@
                     tbody.appendChild(tr);
                 });
             } else {
-                tbody.innerHTML = '<tr><td colspan="5" class="text-center text-muted py-4">Aún no hay datos para mostrar</td></tr>';
+                tbody.innerHTML = '<tr><td colspan="6" class="text-center text-muted py-4">Aún no hay datos para mostrar</td></tr>';
             }
 
             // Distribución por Categoría
@@ -773,8 +1303,8 @@
                 const pctVal = Math.min(100, Math.max(0, Number(cat.porcentaje_valor || 0)));
                 const antig = Number(cat.antiguedad_promedio || 0);
                 const antigBadge = antig > 150
-                    ? 'bg-danger text-white'
-                    : (antig > 90 ? 'bg-warning text-dark' : 'bg-success bg-opacity-15 text-success');
+                    ? 'bg-danger-subtle text-danger-emphasis border border-danger-subtle'
+                    : (antig > 90 ? 'bg-warning-subtle text-warning-emphasis border border-warning-subtle' : 'bg-success-subtle text-success-emphasis border border-success-subtle');
 
                 html += `
                     <tr>

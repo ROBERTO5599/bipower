@@ -54,6 +54,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/inventario-piso', [InventarioPisoController::class, 'index'])->name('inventario-piso.index');
     Route::get('/inventario-piso/data', [InventarioPisoController::class, 'data'])->name('inventario-piso.data');
     Route::get('/inventario-piso/top-marcas', [InventarioPisoController::class, 'topMarcas'])->name('inventario-piso.top-marcas');
+    Route::get('/inventario-piso/autovaluados', [InventarioPisoController::class, 'autovaluados'])->name('inventario-piso.autovaluados');
 
     Route::get('/inventario-apartados', [InventarioApartadosController::class, 'index'])->name('inventario-apartados.index');
     Route::get('/inventario-apartados/data', [InventarioApartadosController::class, 'data'])->name('inventario-apartados.data');

@@ -24,6 +24,7 @@ class EnsureUserHasPbiRole
         'inventario-piso.index' => 5,
         'inventario-piso.data' => 5,
         'inventario-piso.top-marcas' => 5,
+        'inventario-piso.autovaluados' => 5,
         'inventario-apartados.index' => 6,
         'inventario-apartados.data' => 6,
         'inventario-apartados.top-marcas' => 6,
