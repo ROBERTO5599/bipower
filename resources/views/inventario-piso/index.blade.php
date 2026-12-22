@@ -86,6 +86,14 @@
             text-overflow: ellipsis;
             display: block;
         }
+
+        .hover-bg:hover {
+            background-color: #f1f5f9;
+        }
+
+        .sucursal-check-item {
+            transition: background-color 0.15s ease;
+        }
     </style>
 @endsection
 
@@ -130,16 +138,66 @@
                     </select>
                 </div>
                 @endif
-                <div class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-2' : 'col-md-3' }}">
-                    <label class="form-label fw-semibold">Sucursal</label>
-                    <select name="sucursal_id" id="sucursal_id" class="form-select">
-                        <option value="">-- Todas las Sucursales --</option>
-                        @foreach($sucursales ?? [] as $sucursal)
-                            <option value="{{ $sucursal->id_valora_mas }}" {{ request('sucursal_id') == $sucursal->id_valora_mas ? 'selected' : '' }}>
-                                {{ $sucursal->nombre }}
-                            </option>
-                        @endforeach
-                    </select>
+                <div class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-3' : 'col-md-3' }}">
+                    @php
+                        $selectedSucIds = array_values(array_filter(array_map('trim', explode(',', (string) request('sucursal_id', '')))));
+                        $isAllSucInit = empty($selectedSucIds) || in_array('all', $selectedSucIds, true);
+                    @endphp
+                    <div class="dropdown position-relative" id="dropdown-sucursal-container">
+                        <div class="d-flex justify-content-between align-items-center mb-1">
+                            <label class="form-label fw-semibold mb-0"><i class="bi bi-shop me-1 text-primary"></i>Sucursales</label>
+                            <span class="badge bg-primary-subtle text-primary border border-primary-subtle py-0 px-2 fw-semibold" id="badge-sucursales-count" style="font-size: 0.72rem;">Todas</span>
+                        </div>
+                        <input type="hidden" name="sucursal_id" id="sucursal_id" value="{{ $isAllSucInit ? '' : implode(',', $selectedSucIds) }}">
+                        <button class="btn btn-outline-secondary form-select fw-semibold text-start d-flex justify-content-between align-items-center bg-white shadow-none"
+                                type="button"
+                                id="dropdownSucursalesBtn"
+                                aria-expanded="false"
+                                style="border-color: #dee2e6; color: #212529;">
+                            <span class="text-truncate me-2" id="dropdownSucursalesLabel">-- Todas las Sucursales --</span>
+                        </button>
+                        <div class="dropdown-menu shadow-lg p-2 rounded-3 border" id="dropdownSucursalesMenu" aria-labelledby="dropdownSucursalesBtn" style="min-width: 280px; max-width: 330px; z-index: 1080; top: 100%; left: 0;">
+                            <!-- Búsqueda y acciones rápidas -->
+                            <div class="px-1 pb-2 border-bottom mb-2">
+                                <div class="input-group input-group-sm">
+                                    <span class="input-group-text bg-light border-end-0"><i class="bi bi-search text-muted"></i></span>
+                                    <input type="text" class="form-control bg-light border-start-0" id="search-sucursales-input" placeholder="Buscar sucursal...">
+                                </div>
+                                <div class="d-flex justify-content-between align-items-center mt-2 px-1">
+                                    <button type="button" class="btn btn-link p-0 text-primary text-decoration-none small fw-semibold" id="btn-select-all-sucursales">
+                                        <i class="bi bi-check-all me-1"></i>Todas
+                                    </button>
+                                    <button type="button" class="btn btn-link p-0 text-muted text-decoration-none small fw-semibold" id="btn-clear-sucursales">
+                                        <i class="bi bi-x-circle me-1"></i>Limpiar
+                                    </button>
+                                </div>
+                            </div>
+                            <!-- Lista de sucursales con checkboxes -->
+                            <div class="overflow-auto" id="sucursales-checkboxes-list" style="max-height: 240px;">
+                                @if(count($sucursales ?? []) > 1)
+                                <div class="form-check py-1 px-3 rounded hover-bg sucursal-check-item">
+                                    <input class="form-check-input cursor-pointer" type="checkbox" value="all" id="check-suc-all" {{ $isAllSucInit ? 'checked' : '' }}>
+                                    <label class="form-check-label fw-bold cursor-pointer text-primary w-100" for="check-suc-all">
+                                        -- Todas las Sucursales --
+                                    </label>
+                                </div>
+                                @endif
+                                @foreach($sucursales ?? [] as $sucursal)
+                                    <div class="form-check py-1 px-3 rounded hover-bg sucursal-check-item" data-nombre="{{ strtolower($sucursal->nombre) }}">
+                                        <input class="form-check-input check-sucursal cursor-pointer"
+                                               type="checkbox"
+                                               value="{{ $sucursal->id_valora_mas }}"
+                                               id="check-suc-{{ $sucursal->id_valora_mas }}"
+                                               data-nombre="{{ $sucursal->nombre }}"
+                                               {{ (!$isAllSucInit && in_array((string) $sucursal->id_valora_mas, $selectedSucIds, true)) ? 'checked' : '' }}>
+                                        <label class="form-check-label cursor-pointer text-dark w-100" for="check-suc-{{ $sucursal->id_valora_mas }}">
+                                            {{ $sucursal->nombre }}
+                                        </label>
+                                    </div>
+                                @endforeach
+                            </div>
+                        </div>
+                    </div>
                 </div>
                 <div class="col-md-2">
                     <label class="form-label fw-semibold">Fecha Desde</label>
@@ -157,9 +215,9 @@
                         <option value="no" {{ request('autovaluado') === 'no' ? 'selected' : '' }}>No (Manual)</option>
                     </select>
                 </div>
-                <div class="col-md-2 d-flex align-items-end">
-                    <button type="submit" class="btn btn-primary w-100 fw-bold">
-                        <i class="bi bi-funnel-fill me-2"></i> Filtrar
+                <div class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-1' : 'col-md-2' }} d-flex align-items-end">
+                    <button type="submit" class="btn btn-primary w-100 fw-bold text-nowrap">
+                        <i class="bi bi-funnel-fill me-1"></i> Filtrar
                     </button>
                 </div>
             </form>
@@ -321,7 +379,12 @@
                             <h5 class="fw-bold text-dark mb-0">Detalle de Categorías en Piso de Venta</h5>
                             <small class="text-muted">Piezas, valor de inventario, participación y antigüedad por categoría</small>
                         </div>
-                        <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2" id="badge-total-categorias">0 categorías</span>
+                        <div class="d-flex align-items-center gap-2">
+                            <span class="badge bg-primary bg-opacity-10 text-primary px-3 py-2" id="badge-total-categorias">0 categorías</span>
+                            <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="btn-exportar-categorias-piso" title="Exportar detalle de categorías a Excel (.xlsx)">
+                                <i class="bi bi-file-earmark-excel me-1"></i> Exportar Excel
+                            </button>
+                        </div>
                     </div>
                     <div class="d-flex align-items-center justify-content-between flex-wrap gap-2">
                         <div class="btn-group btn-group-sm" role="group">
@@ -393,8 +456,11 @@
     <div class="row mb-4">
         <div class="col-12">
             <div class="card shadow-sm border-0 rounded-3">
-                <div class="card-header bg-white border-0 pt-4 px-4">
+                <div class="card-header bg-white border-0 pt-4 px-4 d-flex flex-wrap align-items-center justify-content-between gap-2">
                     <h5 class="fw-bold mb-0">Ranking: Artículos más añejos en piso</h5>
+                    <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="btn-exportar-anejos-piso" title="Exportar ranking de artículos más añejos a Excel (.xlsx)">
+                        <i class="bi bi-file-earmark-excel me-1"></i> Exportar Excel
+                    </button>
                 </div>
                 <div class="card-body p-0">
                     <div class="table-responsive">
@@ -514,9 +580,14 @@
                                 </h6>
                                 <small class="text-muted">Haz clic en cualquier fecha para filtrar el detalle de piezas de ese día</small>
                             </div>
-                            <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill d-none" id="btn-limpiar-fecha-auto">
-                                <i class="bi bi-x-circle me-1"></i> Mostrar todas las fechas
-                            </button>
+                            <div class="d-flex flex-wrap align-items-center gap-2">
+                                <button type="button" class="btn btn-sm btn-outline-secondary rounded-pill d-none" id="btn-limpiar-fecha-auto">
+                                    <i class="bi bi-x-circle me-1"></i> Mostrar todas las fechas
+                                </button>
+                                <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="btn-exportar-auto-fechas" title="Exportar resumen por fecha a Excel (.xlsx)">
+                                    <i class="bi bi-file-earmark-excel me-1"></i> Exportar Excel
+                                </button>
+                            </div>
                         </div>
                         <div class="table-responsive border rounded-3" style="max-height: 260px; overflow-y: auto;">
                             <table class="table table-hover table-piso mb-0">
@@ -565,6 +636,9 @@
                                     <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
                                     <input type="text" class="form-control" id="buscador-auto-piezas" placeholder="Buscar prenda, marca, código...">
                                 </div>
+                                <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="btn-exportar-auto-piezas" title="Exportar detalle de piezas a Excel (.xlsx)">
+                                    <i class="bi bi-file-earmark-excel me-1"></i> Exportar Excel
+                                </button>
                             </div>
                         </div>
 
@@ -635,6 +709,7 @@
 
 @section('scripts')
 <script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
     document.addEventListener('DOMContentLoaded', function() {
         'use strict';
@@ -645,6 +720,7 @@
         let currentCatMetric = 'valor';
         let currentCatFamily = 'todas';
         let cachedCategorias = [];
+        let cachedTopArticulos = [];
         let cachedChartCategorias = null;
 
         // Estado para Mercancía Autovaluada
@@ -661,11 +737,169 @@
         const form = document.getElementById('filter-form');
         const selectAutovaluadoGlobal = document.getElementById('autovaluado');
         const selectAutoPisoSeccion = document.getElementById('filtro-auto-piso-seccion');
+        const sucursalHiddenInput = document.getElementById('sucursal_id');
+
+        // ============================================================
+        // SELECTOR MÚLTIPLE DE SUCURSALES (Estilo Inicio)
+        // ============================================================
+        const checkSucAll = document.getElementById('check-suc-all');
+        const branchCheckboxes = document.querySelectorAll('.check-sucursal');
+        const dropdownSucursalContainer = document.getElementById('dropdown-sucursal-container');
+        const dropdownSucursalesBtn = document.getElementById('dropdownSucursalesBtn');
+        const dropdownSucursalesMenu = document.getElementById('dropdownSucursalesMenu');
+        const dropdownSucursalesLabel = document.getElementById('dropdownSucursalesLabel');
+        const badgeSucursalesCount = document.getElementById('badge-sucursales-count');
+        const searchSucursalesInput = document.getElementById('search-sucursales-input');
+        const btnSelectAllSucursales = document.getElementById('btn-select-all-sucursales');
+        const btnClearSucursales = document.getElementById('btn-clear-sucursales');
+
+        function getSelectedSucursalesInfo() {
+            const checked = Array.from(branchCheckboxes).filter(cb => cb.checked);
+            if (checked.length === 0 || (checkSucAll && checkSucAll.checked)) {
+                return {
+                    isAll: true,
+                    ids: [],
+                    names: ['Todas las Sucursales'],
+                    param: '',
+                    count: branchCheckboxes.length
+                };
+            }
+            const ids = checked.map(cb => cb.value);
+            const names = checked.map(cb => cb.getAttribute('data-nombre') || cb.value);
+            return {
+                isAll: false,
+                ids: ids,
+                names: names,
+                param: ids.join(','),
+                count: checked.length
+            };
+        }
+
+        function updateSucursalesDropdownUI() {
+            const info = getSelectedSucursalesInfo();
+            if (sucursalHiddenInput) {
+                sucursalHiddenInput.value = info.param;
+            }
+            if (info.isAll) {
+                if (dropdownSucursalesLabel) dropdownSucursalesLabel.textContent = '-- Todas las Sucursales --';
+                if (badgeSucursalesCount) {
+                    badgeSucursalesCount.textContent = 'Todas';
+                    badgeSucursalesCount.className = 'badge bg-primary-subtle text-primary border border-primary-subtle py-0 px-2 fw-semibold';
+                }
+            } else if (info.count === 1) {
+                if (dropdownSucursalesLabel) dropdownSucursalesLabel.textContent = info.names[0];
+                if (badgeSucursalesCount) {
+                    badgeSucursalesCount.textContent = '1 selec.';
+                    badgeSucursalesCount.className = 'badge bg-primary text-white border-0 py-0 px-2 fw-semibold';
+                }
+            } else if (info.count === 2) {
+                if (dropdownSucursalesLabel) dropdownSucursalesLabel.textContent = info.names.join(', ');
+                if (badgeSucursalesCount) {
+                    badgeSucursalesCount.textContent = '2 selec.';
+                    badgeSucursalesCount.className = 'badge bg-primary text-white border-0 py-0 px-2 fw-semibold';
+                }
+            } else {
+                if (dropdownSucursalesLabel) dropdownSucursalesLabel.textContent = `${info.count} sucursales seleccionadas`;
+                if (badgeSucursalesCount) {
+                    badgeSucursalesCount.textContent = `${info.count} selec.`;
+                    badgeSucursalesCount.className = 'badge bg-primary text-white border-0 py-0 px-2 fw-semibold';
+                }
+            }
+        }
+
+        if (dropdownSucursalesBtn && dropdownSucursalesMenu) {
+            dropdownSucursalesBtn.addEventListener('click', function (e) {
+                e.preventDefault();
+                e.stopPropagation();
+                const isOpen = dropdownSucursalesMenu.classList.contains('show');
+                if (isOpen) {
+                    dropdownSucursalesMenu.classList.remove('show');
+                    dropdownSucursalesBtn.setAttribute('aria-expanded', 'false');
+                } else {
+                    dropdownSucursalesMenu.classList.add('show');
+                    dropdownSucursalesBtn.setAttribute('aria-expanded', 'true');
+                    if (searchSucursalesInput) {
+                        setTimeout(() => searchSucursalesInput.focus(), 50);
+                    }
+                }
+            });
+
+            dropdownSucursalesMenu.addEventListener('click', function (e) {
+                e.stopPropagation();
+            });
+
+            document.addEventListener('click', function (e) {
+                if (dropdownSucursalContainer && !dropdownSucursalContainer.contains(e.target)) {
+                    dropdownSucursalesMenu.classList.remove('show');
+                    dropdownSucursalesBtn.setAttribute('aria-expanded', 'false');
+                }
+            });
+        }
+
+        if (checkSucAll) {
+            checkSucAll.addEventListener('change', function () {
+                if (this.checked) {
+                    branchCheckboxes.forEach(cb => cb.checked = false);
+                } else {
+                    const anyChecked = Array.from(branchCheckboxes).some(cb => cb.checked);
+                    if (!anyChecked) this.checked = true;
+                }
+                updateSucursalesDropdownUI();
+            });
+        }
+
+        branchCheckboxes.forEach(cb => {
+            cb.addEventListener('change', function () {
+                if (this.checked && checkSucAll) {
+                    checkSucAll.checked = false;
+                }
+                const checkedCount = Array.from(branchCheckboxes).filter(c => c.checked).length;
+                if (checkedCount === 0 && checkSucAll) {
+                    checkSucAll.checked = true;
+                } else if (checkedCount === branchCheckboxes.length && checkSucAll) {
+                    checkSucAll.checked = true;
+                    branchCheckboxes.forEach(c => c.checked = false);
+                }
+                updateSucursalesDropdownUI();
+            });
+        });
+
+        if (btnSelectAllSucursales) {
+            btnSelectAllSucursales.addEventListener('click', function () {
+                if (checkSucAll) checkSucAll.checked = true;
+                branchCheckboxes.forEach(cb => cb.checked = false);
+                updateSucursalesDropdownUI();
+            });
+        }
+
+        if (btnClearSucursales) {
+            btnClearSucursales.addEventListener('click', function () {
+                if (checkSucAll) checkSucAll.checked = true;
+                branchCheckboxes.forEach(cb => cb.checked = false);
+                updateSucursalesDropdownUI();
+            });
+        }
+
+        if (searchSucursalesInput) {
+            searchSucursalesInput.addEventListener('input', function () {
+                const q = this.value.toLowerCase().trim();
+                document.querySelectorAll('.sucursal-check-item[data-nombre]').forEach(item => {
+                    const name = item.getAttribute('data-nombre') || '';
+                    item.style.display = name.includes(q) ? '' : 'none';
+                });
+            });
+        }
+
+        updateSucursalesDropdownUI();
 
         loadData();
 
         form.addEventListener('submit', function(e) {
             e.preventDefault();
+            if (dropdownSucursalesMenu) {
+                dropdownSucursalesMenu.classList.remove('show');
+                if (dropdownSucursalesBtn) dropdownSucursalesBtn.setAttribute('aria-expanded', 'false');
+            }
             loadData();
         });
 
@@ -966,42 +1200,173 @@
             });
         }
 
+        // ============================================================
+        // UTILIDAD DE EXPORTACIÓN A EXCEL (.xlsx) CON FALLBACK CSV
+        // ============================================================
+        function getDateRangeSuffix() {
+            const fi = document.getElementById('fecha_inicio')?.value || '';
+            const ff = document.getElementById('fecha_fin')?.value || '';
+            return (fi && ff) ? `${fi}_al_${ff}` : new Date().toISOString().split('T')[0];
+        }
+
+        function exportSheetsToExcel(sheets, filenameBase) {
+            const validSheets = sheets.filter(s => Array.isArray(s.rows) && s.rows.length > 0);
+            if (!validSheets.length) {
+                alert('No hay datos para exportar con los filtros seleccionados.');
+                return;
+            }
+
+            if (typeof XLSX !== 'undefined') {
+                const wb = XLSX.utils.book_new();
+                validSheets.forEach(s => {
+                    const ws = XLSX.utils.json_to_sheet(s.rows);
+                    const keys = Object.keys(s.rows[0] || {});
+                    ws['!cols'] = keys.map(k => {
+                        let maxLen = k.length;
+                        s.rows.slice(0, 200).forEach(r => {
+                            const len = String(r[k] ?? '').length;
+                            if (len > maxLen) maxLen = len;
+                        });
+                        return { wch: Math.min(42, Math.max(12, maxLen + 3)) };
+                    });
+                    const safeName = String(s.name || 'Datos').replace(/[\\/?*[\]:]/g, '').substring(0, 31) || 'Datos';
+                    XLSX.utils.book_append_sheet(wb, ws, safeName);
+                });
+                XLSX.writeFile(wb, `${filenameBase}_${getDateRangeSuffix()}.xlsx`);
+                return;
+            }
+
+            // Fallback CSV si SheetJS no cargó
+            const first = validSheets[0].rows;
+            const headers = Object.keys(first[0]);
+            const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
+            const csvRows = first.map(r => headers.map(h => escCsv(r[h])).join(','));
+            const csvContent = '\uFEFF' + [headers.map(escCsv).join(','), ...csvRows].join('\r\n');
+            const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = `${filenameBase}_${getDateRangeSuffix()}.csv`;
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+        }
+
+        function buildAutoFechasExportRows() {
+            return cachedAutoPorFecha.map(f => ({
+                'Fecha Salida': f.fecha_formato,
+                'Salieron': Number(f.salieron || 0),
+                'Vendidas': Number(f.vendidas || 0),
+                '% Vendido': Number(Number(f.pct_vendidas || 0).toFixed(1)),
+                'Quedan en Piso': Number(f.en_piso || 0),
+                'Apartadas': Number(f.apartadas || 0),
+                'Rescatadas': Number((f.rescatadas || 0) + (f.otras || 0)),
+                'Prom. Días Vitrina': f.en_piso > 0 ? Number(Number(f.prom_dias_vitrina || 0).toFixed(1)) : 0,
+                'Valor en Piso ($)': Number(Number(f.valor_piso || 0).toFixed(2)),
+                'Valor Vendido ($)': Number(Number(f.valor_vendido || 0).toFixed(2))
+            }));
+        }
+
+        function buildAutoPiezasExportRows() {
+            return getAutoPiezasFiltradas().map(p => ({
+                'Sucursal': p.sucursal || '',
+                'Fecha Salida Vitrina': p.fecha_salida_formato || '',
+                'Contrato': p.contrato || '',
+                'ID Art.': p.cod_varios || '',
+                'Código': p.codigo || '',
+                'Prenda': p.prenda || '',
+                'Marca': p.marca || '',
+                'Modelo': p.modelo || '',
+                'No. Serie': p.nserie || '',
+                'Autovaluado': p.autovaluado_label || (Number(p.autovaluado || 0) === 1 ? 'Sí' : 'No'),
+                'Estatus Actual': p.estado_label || '',
+                'Días en Vitrina': (p.dias_vitrina !== null && p.dias_vitrina !== undefined) ? Number(p.dias_vitrina) : '',
+                'Fecha Venta': p.f_venta_formato || '',
+                'Vendedor': p.vendedor || '',
+                'Préstamo ($)': Number(Number(p.prestamo || 0).toFixed(2)),
+                'Avalúo ($)': Number(Number(p.avaluo || 0).toFixed(2)),
+                'Precio Auto ($)': Number(Number(p.precio_auto || 0).toFixed(2)),
+                'Total Vendido ($)': Number(Number(p.venta_total || 0).toFixed(2)),
+                'Utilidad ($)': Number(Number(p.utilidad || 0).toFixed(2)),
+                'Observaciones': p.observaciones || ''
+            }));
+        }
+
+        // Botón general de la sección Seguimiento Autovaluados (exporta ambas hojas en un solo Excel)
         const btnExportAutoPiso = document.getElementById('btn-exportar-auto-piso');
         if (btnExportAutoPiso) {
             btnExportAutoPiso.addEventListener('click', function () {
-                const rows = getAutoPiezasFiltradas();
-                if (!rows.length) {
-                    alert('No hay piezas autovaluadas para exportar.');
-                    return;
-                }
-                const headers = [
-                    'Sucursal', 'Fecha_Salida_Vitrina', 'Contrato', 'ID_Art', 'Codigo',
-                    'Prenda', 'Marca', 'Modelo', 'No_Serie', 'Autovaluado', 'Estatus_Actual',
-                    'Dias_en_Vitrina', 'Fecha_Venta', 'Vendedor', 'Prestamo',
-                    'Avaluo', 'Precio_Auto', 'Total_Vendido', 'Utilidad', 'Observaciones'
-                ];
-                const escCsv = (val) => `"${String(val ?? '').replace(/"/g, '""')}"`;
-                const csvRows = rows.map(p => [
-                    escCsv(p.sucursal), escCsv(p.fecha_salida_formato), p.contrato, p.cod_varios,
-                    escCsv(p.codigo), escCsv(p.prenda), escCsv(p.marca), escCsv(p.modelo),
-                    escCsv(p.nserie), escCsv(p.autovaluado_label || (Number(p.autovaluado || 0) === 1 ? 'Sí' : 'No')),
-                    escCsv(p.estado_label),
-                    p.dias_vitrina !== null && p.dias_vitrina !== undefined ? p.dias_vitrina : '',
-                    escCsv(p.f_venta_formato), escCsv(p.vendedor),
-                    p.prestamo, p.avaluo, p.precio_auto, p.venta_total, p.utilidad,
-                    escCsv(p.observaciones)
-                ].join(','));
+                exportSheetsToExcel([
+                    { name: 'Resumen por Fecha', rows: buildAutoFechasExportRows() },
+                    { name: 'Detalle de Piezas', rows: buildAutoPiezasExportRows() }
+                ], 'Seguimiento_Mercancia_Autovaluada');
+            });
+        }
 
-                const csvContent = '\uFEFF' + [headers.join(','), ...csvRows].join('\r\n');
-                const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-                const url = URL.createObjectURL(blob);
-                const a = document.createElement('a');
-                a.href = url;
-                a.download = `Mercancia_Autovaluada_Piso_${new Date().toISOString().split('T')[0]}.csv`;
-                document.body.appendChild(a);
-                a.click();
-                document.body.removeChild(a);
-                URL.revokeObjectURL(url);
+        // Botón Excel de Tabla 1: Resumen por Fecha de Salida a Vitrina
+        const btnExportAutoFechas = document.getElementById('btn-exportar-auto-fechas');
+        if (btnExportAutoFechas) {
+            btnExportAutoFechas.addEventListener('click', function () {
+                exportSheetsToExcel([
+                    { name: 'Resumen por Fecha', rows: buildAutoFechasExportRows() }
+                ], 'Resumen_Fecha_Salida_Vitrina');
+            });
+        }
+
+        // Botón Excel de Tabla 2: Detalle de Piezas Autovaluadas
+        const btnExportAutoPiezas = document.getElementById('btn-exportar-auto-piezas');
+        if (btnExportAutoPiezas) {
+            btnExportAutoPiezas.addEventListener('click', function () {
+                exportSheetsToExcel([
+                    { name: 'Detalle de Piezas', rows: buildAutoPiezasExportRows() }
+                ], 'Detalle_Piezas_Autovaluadas');
+            });
+        }
+
+        // Botón Excel de Tabla: Detalle de Categorías en Piso de Venta
+        const btnExportCategorias = document.getElementById('btn-exportar-categorias-piso');
+        if (btnExportCategorias) {
+            btnExportCategorias.addEventListener('click', function () {
+                const q = (document.getElementById('buscador-categorias-piso')?.value || '').toLowerCase().trim();
+                const filtradas = cachedCategorias.filter(item => {
+                    if (currentCatFamily !== 'todas' && item.familia !== currentCatFamily) return false;
+                    if (q && !item.categoria.toLowerCase().includes(q) && !item.familia.toLowerCase().includes(q)) return false;
+                    return true;
+                });
+                const rows = filtradas.map((cat, idx) => ({
+                    '#': idx + 1,
+                    'Categoría': cat.categoria || '',
+                    'Familia': cat.familia || '',
+                    'Piezas': Number(cat.piezas || 0),
+                    '% Piezas': Number(Number(cat.porcentaje_piezas || 0).toFixed(1)),
+                    'Valor en Piso ($)': Number(Number(cat.valor || 0).toFixed(2)),
+                    '% Valor': Number(Number(cat.porcentaje_valor || 0).toFixed(1)),
+                    'Ticket Promedio ($)': Number(Number(cat.ticket_promedio || 0).toFixed(2)),
+                    'Antigüedad Prom. (días)': Number(Number(cat.antiguedad_promedio || 0).toFixed(0))
+                }));
+                exportSheetsToExcel([
+                    { name: 'Categorías en Piso', rows }
+                ], 'Detalle_Categorias_Piso_Venta');
+            });
+        }
+
+        // Botón Excel de Tabla: Ranking Artículos más añejos en piso
+        const btnExportAnejos = document.getElementById('btn-exportar-anejos-piso');
+        if (btnExportAnejos) {
+            btnExportAnejos.addEventListener('click', function () {
+                const rows = cachedTopArticulos.map((item, idx) => ({
+                    '#': idx + 1,
+                    'Artículo': item.articulo || item.id || '',
+                    'Familia': item.familia || '',
+                    'Sucursal': item.sucursal || '',
+                    'Autovaluado': Number(item.autovaluado || 0) === 1 ? 'Sí' : 'No',
+                    'Valor Inventario ($)': Number(Number(item.valor || 0).toFixed(2)),
+                    'Días en Piso': Number(item.dias || 0)
+                }));
+                exportSheetsToExcel([
+                    { name: 'Artículos Más Añejos', rows }
+                ], 'Ranking_Articulos_Anejos_Piso');
             });
         }
 
@@ -1141,6 +1506,7 @@
             }
 
             // Tablas
+            cachedTopArticulos = data.topArticulosAnejos || [];
             const tbody = document.getElementById('top-articulos-body');
             tbody.innerHTML = '';
             if (data.topArticulosAnejos && data.topArticulosAnejos.length > 0) {

@@ -28,7 +28,7 @@ class ClientesController extends Controller
                 ->orderBy('nombre')
                 ->get();
         } else {
-            $sucursales = $sucursales->filter(fn($s) => in_array((int)$s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
+            $sucursales = $sucursales->filter(fn($s) => in_array((int) $s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
         }
 
         return view('clientes.index', compact('fechaInicio', 'fechaFin', 'sucursales', 'regionales', 'regionalUserId'));
@@ -44,7 +44,7 @@ class ClientesController extends Controller
 
         $rawFin = $request->input('fecha_fin', now()->toDateString());
         $fechaFin = (strlen($rawFin) <= 10 ? $rawFin . ' 23:59:59' : $rawFin);
-        
+
         $regionalUserId = $request->input('regional_user_id');
         $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
 
@@ -56,7 +56,7 @@ class ClientesController extends Controller
                 ->orderBy('nombre')
                 ->get();
         } else {
-            $sucursalesPermitidas = $sucursalesPermitidas->filter(fn($s) => in_array((int)$s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
+            $sucursalesPermitidas = $sucursalesPermitidas->filter(fn($s) => in_array((int) $s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
         }
 
         $sucursalId = $request->input('sucursal_id');
@@ -291,13 +291,14 @@ class ClientesController extends Controller
 
         try {
             DB::statement("USE " . Config::get('database.connections.mysql.database', 'sistema_prendario_2'));
-        } catch (\Throwable $e) {}
+        } catch (\Throwable $e) {
+        }
 
         // ========================= KPIs =========================
         $totalClientes = count($clientesUnicos);
         $nuevos = 0;
         $recurrentes = 0;
-        
+
         $totalEmpenos = 0;
         $montoTotalPrestado = 0;
         $interesesTotalesPagados = 0;
@@ -318,7 +319,7 @@ class ClientesController extends Controller
             // Nuevos vs Recurrentes: Tomar la fecha del PRIMER MOVIMIENTO HISTÓRICO del usuario en la empresa
             $nombre = $cliente['nombre'];
             $primerMov = $clientesRFM[$nombre]['primer_movimiento'] ?? $cliente['f_alta'];
-            
+
             if ($primerMov >= $fechaInicio && $primerMov <= $fechaFin) {
                 $nuevos++;
             } else {
@@ -333,7 +334,7 @@ class ClientesController extends Controller
             $liquidacionesTotal += ($cliente['liquidaciones'] ?? 0);
             $totalDesempenos += $cliente['desempenadas'];
             $totalPerdidas += $cliente['perdidas'];
-            
+
             $numSucursales = count($cliente['sucursales']);
             $totalSucursalesVisitadas += $numSucursales;
 
@@ -348,7 +349,7 @@ class ClientesController extends Controller
 
             // LTV (Fórmula: Intereses + Compras + Certificados + Liquidaciones)
             $ltv = $cliente['interes_pagado'] + ($cliente['compras_piso'] ?? 0) + ($cliente['certificados'] ?? 0) + ($cliente['liquidaciones'] ?? 0);
-            
+
             $topClientes[] = [
                 'nombre' => $cliente['nombre'],
                 'saldo' => $cliente['prestamo'],
@@ -363,14 +364,14 @@ class ClientesController extends Controller
 
         $nuevosPorcentaje = $totalClientes > 0 ? ($nuevos / $totalClientes) * 100 : 0;
         $recurrentesPorcentaje = $totalClientes > 0 ? ($recurrentes / $totalClientes) * 100 : 0;
-        
+
         $frecuenciaPromedio = $totalClientes > 0 ? $totalEmpenos / $totalClientes : 0;
         $ltvPromedio = $totalClientes > 0 ? ($interesesTotalesPagados + $comprasPisoTotal + $certificadosTotal + $liquidacionesTotal) / $totalClientes : 0;
-        
+
         $totalPrendasResueltas = $totalDesempenos + $totalPerdidas;
         $porcentajePerdidas = $totalPrendasResueltas > 0 ? ($totalPerdidas / $totalPrendasResueltas) * 100 : 0;
         $porcentajeDesempeno = $totalPrendasResueltas > 0 ? ($totalDesempenos / $totalPrendasResueltas) * 100 : 0;
-        
+
         $sucursalesPromedioPorCliente = $totalClientes > 0 ? $totalSucursalesVisitadas / $totalClientes : 1.0;
 
         $chartSegmentacionFrecuencia = [
@@ -380,7 +381,7 @@ class ClientesController extends Controller
 
         $chartLTV = [
             'labels' => ['Préstamos Colocados', 'Intereses Generados'],
-            'data' => [$montoTotalPrestado, $interesesTotalesPagados] 
+            'data' => [$montoTotalPrestado, $interesesTotalesPagados]
         ];
 
         $criterioTop = $request->input('criterio_top', 'ltv');
@@ -414,17 +415,17 @@ class ClientesController extends Controller
             'Frecuente' => 0,
             'Tradicional' => 0
         ];
-        
+
         $rfmTable = [];
         $clientesRiesgo = [];
         $totalClientesHistoricos = count($clientesRFM);
         $clientesDesertores = 0;
-        
+
         $fechaFinCarbon = \Carbon\Carbon::parse($fechaFin);
-        
+
         foreach ($clientesRFM as $cliente) {
             $lastAct = $cliente['last_activity'];
-            
+
             // Recency
             if ($lastAct) {
                 $lastActCarbon = \Carbon\Carbon::parse($lastAct);
@@ -449,11 +450,11 @@ class ClientesController extends Controller
                 $daysSince = 999;
                 $rScore = 1;
             }
-            
+
             if ($daysSince > 90) {
                 $clientesDesertores++;
             }
-            
+
             // Frequency
             $freq = $cliente['total_transactions'];
             if ($freq >= 10) {
@@ -467,7 +468,7 @@ class ClientesController extends Controller
             } else {
                 $fScore = 1;
             }
-            
+
             // Monetary
             $monto = $cliente['total_monto'];
             if ($monto >= 10000) {
@@ -481,7 +482,7 @@ class ClientesController extends Controller
             } else {
                 $mScore = 1;
             }
-            
+
             // Clasificación por perfil de cliente real
             if ($rScore >= 4 && $fScore >= 4 && $mScore >= 4) {
                 $segment = 'Oro';
@@ -492,12 +493,12 @@ class ClientesController extends Controller
             } else {
                 $segment = 'Tradicional';
             }
-            
+
             $segmentosRFM[$segment]++;
-            
+
             $scoreText = "{$rScore}-{$fScore}-{$mScore}";
             $recencyText = $lastAct ? "{$daysSince} días" : "Sin actividad";
-            
+
             $rfmTable[] = [
                 'nombre' => $cliente['nombre'],
                 'recencia_dias' => $daysSince,
@@ -508,7 +509,7 @@ class ClientesController extends Controller
                 'segmento' => $segment,
                 'sucursales' => count($cliente['sucursales'])
             ];
-            
+
             // High-value or high-frequency inactive customers (>60 days)
             if ($daysSince > 60 && ($monto >= 3000 || $freq >= 4)) {
                 $nivelRiesgo = $daysSince > 90 ? 'Riesgo Alto' : 'Riesgo Medio';
@@ -521,13 +522,13 @@ class ClientesController extends Controller
                 ];
             }
         }
-        
+
         usort($rfmTable, fn($a, $b) => $b['monto'] <=> $a['monto']);
         $rfmTableLimit = array_slice($rfmTable, 0, 100);
-        
+
         usort($clientesRiesgo, fn($a, $b) => $b['monto'] <=> $a['monto']);
         $clientesRiesgoLimit = array_slice($clientesRiesgo, 0, 15);
-        
+
         $churnRate = $totalClientesHistoricos > 0 ? ($clientesDesertores / $totalClientesHistoricos) * 100 : 0;
 
         return response()->json([

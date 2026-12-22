@@ -153,7 +153,7 @@ class User extends Authenticatable
 
         return $this->rolesPowerBi()->where('roles_powerbi.id', $roleId)->exists();
     }
- 
+
     /**
      * Retorna la URL de la primera pantalla autorizada para el usuario.
      */

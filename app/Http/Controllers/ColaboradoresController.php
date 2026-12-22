@@ -31,7 +31,7 @@ class ColaboradoresController extends Controller
                 ->orderBy('nombre')
                 ->get();
         } else {
-            $sucursales = $sucursales->filter(fn($s) => in_array((int)$s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
+            $sucursales = $sucursales->filter(fn($s) => in_array((int) $s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
         }
 
         return view('colaboradores.index', compact('fechaInicio', 'fechaFin', 'sucursales', 'regionales', 'regionalUserId'));
@@ -40,9 +40,12 @@ class ColaboradoresController extends Controller
     private function normalizarCategoria($catRaw)
     {
         $cat = strtoupper(trim($catRaw ?? ''));
-        if (str_contains($cat, 'PLATA')) return 'PLATA';
-        if (str_contains($cat, 'ORO') || str_contains($cat, 'ALHAJA') || $cat === 'METAL') return 'ORO';
-        if (str_contains($cat, 'AUTO')) return 'AUTOS';
+        if (str_contains($cat, 'PLATA'))
+            return 'PLATA';
+        if (str_contains($cat, 'ORO') || str_contains($cat, 'ALHAJA') || $cat === 'METAL')
+            return 'ORO';
+        if (str_contains($cat, 'AUTO'))
+            return 'AUTOS';
         return 'VARIOS';
     }
 
@@ -56,7 +59,7 @@ class ColaboradoresController extends Controller
 
         $rawFin = $request->input('fecha_fin', now()->toDateString());
         $fechaFin = (strlen($rawFin) <= 10 ? $rawFin . ' 23:59:59' : $rawFin);
-        
+
         $regionalUserId = $request->input('regional_user_id');
         $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
@@ -67,7 +70,7 @@ class ColaboradoresController extends Controller
                 ->orderBy('nombre')
                 ->get();
         } else {
-            $sucursales = $sucursales->filter(fn($s) => in_array((int)$s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
+            $sucursales = $sucursales->filter(fn($s) => in_array((int) $s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
         }
 
         $sucursalId = $request->input('sucursal_id');
@@ -82,14 +85,14 @@ class ColaboradoresController extends Controller
         $allowedMovSql = implode(', ', $allowedMovCodes);
 
         $movimientosList = [
-            1  => ['label' => 'Empeño', 'key' => 'm_1'],
-            2  => ['label' => 'Refrendo', 'key' => 'm_2'],
-            3  => ['label' => 'Abono a Capital', 'key' => 'm_3'],
-            4  => ['label' => 'Desempeño', 'key' => 'm_4'],
-            5  => ['label' => 'Venta Menudeo', 'key' => 'm_5'],
-            6  => ['label' => 'Venta Mayoreo', 'key' => 'm_6'],
-            7  => ['label' => 'Anticipo de Apartado', 'key' => 'm_7'],
-            8  => ['label' => 'Abono de Apartado', 'key' => 'm_8'],
+            1 => ['label' => 'Empeño', 'key' => 'm_1'],
+            2 => ['label' => 'Refrendo', 'key' => 'm_2'],
+            3 => ['label' => 'Abono a Capital', 'key' => 'm_3'],
+            4 => ['label' => 'Desempeño', 'key' => 'm_4'],
+            5 => ['label' => 'Venta Menudeo', 'key' => 'm_5'],
+            6 => ['label' => 'Venta Mayoreo', 'key' => 'm_6'],
+            7 => ['label' => 'Anticipo de Apartado', 'key' => 'm_7'],
+            8 => ['label' => 'Abono de Apartado', 'key' => 'm_8'],
             19 => ['label' => 'Enganche Crédito', 'key' => 'm_19'],
             20 => ['label' => 'Pago Crédito', 'key' => 'm_20'],
             21 => ['label' => 'Liquidación de Crédito', 'key' => 'm_21'],
@@ -105,7 +108,7 @@ class ColaboradoresController extends Controller
 
         $activeUsers = User::where('status', 0)->get();
         $activeUsersById = $activeUsers->keyBy('id');
-        $selectedSucursalIds = $sucursalesSeleccionadas->pluck('id')->map(fn($id) => (int)$id)->toArray();
+        $selectedSucursalIds = $sucursalesSeleccionadas->pluck('id')->map(fn($id) => (int) $id)->toArray();
         $sucursalNamesById = $sucursalesSeleccionadas->pluck('nombre', 'id')->toArray();
 
         $nominaTotal = 0;
@@ -114,7 +117,7 @@ class ColaboradoresController extends Controller
         $ventaTotalMonto = 0;
         $ventaTotalCosto = 0;
         $ventaTotalTickets = 0;
-        
+
         $empenosTotalTickets = 0;
         $refrendosTotalTickets = 0;
         $desempenosTotalTickets = 0;
@@ -244,7 +247,7 @@ class ColaboradoresController extends Controller
 
             try {
                 foreach (DB::select(implode(" UNION ALL ", $unionsMovs), $bindsMovs) as $r) {
-                    $movsByBranch[(int)$r->suc_id][] = $r;
+                    $movsByBranch[(int) $r->suc_id][] = $r;
                 }
             } catch (\Exception $e) {
                 Log::info("Colaboradores UNION movs: " . $e->getMessage());
@@ -252,7 +255,7 @@ class ColaboradoresController extends Controller
 
             try {
                 foreach (DB::select(implode(" UNION ALL ", $unionsVtas), $bindsVtas) as $r) {
-                    $vtasByBranch[(int)$r->suc_id][] = $r;
+                    $vtasByBranch[(int) $r->suc_id][] = $r;
                 }
             } catch (\Exception $e) {
                 Log::info("Colaboradores UNION vtas: " . $e->getMessage());
@@ -260,7 +263,7 @@ class ColaboradoresController extends Controller
 
             try {
                 foreach (DB::select(implode(" UNION ALL ", $unionsCatMov), $bindsCatMov) as $r) {
-                    $catMovByBranch[(int)$r->suc_id][] = $r;
+                    $catMovByBranch[(int) $r->suc_id][] = $r;
                 }
             } catch (\Exception $e) {
                 Log::info("Colaboradores UNION catMov: " . $e->getMessage());
@@ -268,7 +271,7 @@ class ColaboradoresController extends Controller
 
             try {
                 foreach (DB::select(implode(" UNION ALL ", $unionsVal), $bindsVal) as $r) {
-                    $valByBranch[(int)$r->suc_id][] = $r;
+                    $valByBranch[(int) $r->suc_id][] = $r;
                 }
             } catch (\Exception $e) {
                 Log::info("Colaboradores UNION val: " . $e->getMessage());
@@ -363,7 +366,7 @@ class ColaboradoresController extends Controller
                         continue;
                     }
 
-                    $vOp = isset($ventasByUid[$uid]) ? $ventasByUid[$uid] : (object)['tickets' => 0, 'monto' => 0, 'costo' => 0];
+                    $vOp = isset($ventasByUid[$uid]) ? $ventasByUid[$uid] : (object) ['tickets' => 0, 'monto' => 0, 'costo' => 0];
                     $empNombre = preg_replace('/\s+/', ' ', trim("{$intranetUser->nombre} {$intranetUser->primer_apellido} {$intranetUser->segundo_apellido}"));
                     if (empty($empNombre)) {
                         $empNombre = $empNamesByUid[$uid] ?? "Colaborador #{$uid}";
@@ -426,9 +429,9 @@ class ColaboradoresController extends Controller
                                 'monto_prestamo' => 0
                             ];
                         }
-                        $branchValuadoresCats[$uid][$normCat]['cantidad'] += (int)$cRow->cantidad_avaluos;
-                        $branchValuadoresCats[$uid][$normCat]['monto_avaluo'] += (float)$cRow->monto_avaluo;
-                        $branchValuadoresCats[$uid][$normCat]['monto_prestamo'] += (float)$cRow->monto_prestamo;
+                        $branchValuadoresCats[$uid][$normCat]['cantidad'] += (int) $cRow->cantidad_avaluos;
+                        $branchValuadoresCats[$uid][$normCat]['monto_avaluo'] += (float) $cRow->monto_avaluo;
+                        $branchValuadoresCats[$uid][$normCat]['monto_prestamo'] += (float) $cRow->monto_prestamo;
 
                         if (!isset($globalCategoriasResumen[$normCat])) {
                             $globalCategoriasResumen[$normCat] = [
@@ -438,9 +441,9 @@ class ColaboradoresController extends Controller
                                 'monto_prestamo' => 0
                             ];
                         }
-                        $globalCategoriasResumen[$normCat]['cantidad'] += (int)$cRow->cantidad_avaluos;
-                        $globalCategoriasResumen[$normCat]['monto_avaluo'] += (float)$cRow->monto_avaluo;
-                        $globalCategoriasResumen[$normCat]['monto_prestamo'] += (float)$cRow->monto_prestamo;
+                        $globalCategoriasResumen[$normCat]['cantidad'] += (int) $cRow->cantidad_avaluos;
+                        $globalCategoriasResumen[$normCat]['monto_avaluo'] += (float) $cRow->monto_avaluo;
+                        $globalCategoriasResumen[$normCat]['monto_prestamo'] += (float) $cRow->monto_prestamo;
                     }
 
                     if (!isset($branchValuadoresMovs[$uid][$movName])) {
@@ -451,16 +454,16 @@ class ColaboradoresController extends Controller
                             'monto_prestamo' => 0
                         ];
                     }
-                    $branchValuadoresMovs[$uid][$movName]['cantidad'] += (int)$cRow->cantidad_avaluos;
-                    $branchValuadoresMovs[$uid][$movName]['monto_avaluo'] += (float)$cRow->monto_avaluo;
-                    $branchValuadoresMovs[$uid][$movName]['monto_prestamo'] += (float)$cRow->monto_prestamo;
+                    $branchValuadoresMovs[$uid][$movName]['cantidad'] += (int) $cRow->cantidad_avaluos;
+                    $branchValuadoresMovs[$uid][$movName]['monto_avaluo'] += (float) $cRow->monto_avaluo;
+                    $branchValuadoresMovs[$uid][$movName]['monto_prestamo'] += (float) $cRow->monto_prestamo;
 
                     $branchValuadoresCruzado[$uid][] = [
                         'categoria' => $normCat,
                         'tipo_movimiento' => $movName,
-                        'cantidad' => (int)$cRow->cantidad_avaluos,
-                        'monto_avaluo' => (float)$cRow->monto_avaluo,
-                        'monto_prestamo' => (float)$cRow->monto_prestamo,
+                        'cantidad' => (int) $cRow->cantidad_avaluos,
+                        'monto_avaluo' => (float) $cRow->monto_avaluo,
+                        'monto_prestamo' => (float) $cRow->monto_prestamo,
                     ];
                 }
 
@@ -470,18 +473,18 @@ class ColaboradoresController extends Controller
                 $cntRatiosSuc = 0;
                 foreach ($valQ as $vTmp) {
                     if ($vTmp->ratio_prestamo_avaluo > 0) {
-                        $sumRatiosSuc += ((float)$vTmp->ratio_prestamo_avaluo * (int)$vTmp->total_avaluos);
-                        $cntRatiosSuc += (int)$vTmp->total_avaluos;
+                        $sumRatiosSuc += ((float) $vTmp->ratio_prestamo_avaluo * (int) $vTmp->total_avaluos);
+                        $cntRatiosSuc += (int) $vTmp->total_avaluos;
                     }
                 }
                 $avgRatioSucursal = $cntRatiosSuc > 0 ? ($sumRatiosSuc / $cntRatiosSuc) : 0.70;
 
                 foreach ($valQ as $v) {
-                    $ratioValuador = (float)($v->ratio_prestamo_avaluo ?? 0);
+                    $ratioValuador = (float) ($v->ratio_prestamo_avaluo ?? 0);
                     $desviacion = $avgRatioSucursal > 0 ? (($ratioValuador - $avgRatioSucursal) / $avgRatioSucursal * 100) : 0;
-                    $ratioCalidad = (float)($v->ratio_calidad ?? 0);
+                    $ratioCalidad = (float) ($v->ratio_calidad ?? 0);
                     if ($ratioCalidad == 0 && $v->prestamo_remate_total > 0) {
-                        $ratioCalidad = (float)($v->venta_remate_total / $v->prestamo_remate_total);
+                        $ratioCalidad = (float) ($v->venta_remate_total / $v->prestamo_remate_total);
                     }
                     if ($ratioCalidad == 0) {
                         $ratioCalidad = $ratioValuador > 0 ? (1 / $ratioValuador) * 1.25 : 1.75;
@@ -497,7 +500,7 @@ class ColaboradoresController extends Controller
                     // Categorías del valuador (Estrictamente los 4 ramos: ORO, PLATA, VARIOS, AUTOS)
                     $catsVal = isset($branchValuadoresCats[$v->cod_usuario]) ? array_values($branchValuadoresCats[$v->cod_usuario]) : [];
                     $ordenPreferido = ['ORO' => 1, 'PLATA' => 2, 'VARIOS' => 3, 'AUTOS' => 4];
-                    usort($catsVal, function($a, $b) use ($ordenPreferido) {
+                    usort($catsVal, function ($a, $b) use ($ordenPreferido) {
                         return ($ordenPreferido[$a['categoria']] ?? 99) <=> ($ordenPreferido[$b['categoria']] ?? 99);
                     });
 
@@ -534,19 +537,19 @@ class ColaboradoresController extends Controller
                         }
                     }
 
-                    usort($movsVal, function($a, $b) {
+                    usort($movsVal, function ($a, $b) {
                         $cmp = $b['cantidad'] <=> $a['cantidad'];
                         return $cmp !== 0 ? $cmp : ($b['monto_prestamo'] <=> $a['monto_prestamo']);
                     });
 
                     // Desglose Cruzado (Contratos: Empeño, Refrendo, Abono a Capital por Ramo)
                     $cruzadoVal = isset($branchValuadoresCruzado[$v->cod_usuario]) ? $branchValuadoresCruzado[$v->cod_usuario] : [];
-                    usort($cruzadoVal, function($a, $b) {
+                    usort($cruzadoVal, function ($a, $b) {
                         return $b['cantidad'] <=> $a['cantidad'];
                     });
 
-                    $totalValAvaluos = (float)$v->total_avaluos;
-                    $totalValAvaluadoMonto = (float)($v->total_avaluo_monto ?? 0);
+                    $totalValAvaluos = (float) $v->total_avaluos;
+                    $totalValAvaluadoMonto = (float) ($v->total_avaluo_monto ?? 0);
                     foreach ($catsVal as &$cItem) {
                         $cItem['pct_cantidad'] = $totalValAvaluos > 0 ? round(($cItem['cantidad'] / $totalValAvaluos) * 100, 1) : 0;
                         $cItem['pct_monto'] = $totalValAvaluadoMonto > 0 ? round(($cItem['monto_avaluo'] / $totalValAvaluadoMonto) * 100, 1) : 0;
@@ -570,13 +573,13 @@ class ColaboradoresController extends Controller
                         'cod_usuario' => $v->cod_usuario,
                         'sucursal' => $sucursal->nombre,
                         'valuador' => $v->valuador,
-                        'total_avaluos' => (int)$v->total_avaluos,
+                        'total_avaluos' => (int) $v->total_avaluos,
                         'total_movimientos' => $totalMovsUsuario,
                         'monto_total_movimientos' => round($montoTotalMovsUsuario, 2),
-                        'total_prestado' => (float)$v->total_prestado,
-                        'total_avaluado' => (float)($v->total_avaluo_monto ?? 0),
-                        'prom_avaluo' => (float)$v->prom_avaluo,
-                        'prom_prestamo' => (float)$v->prom_prestamo,
+                        'total_prestado' => (float) $v->total_prestado,
+                        'total_avaluado' => (float) ($v->total_avaluo_monto ?? 0),
+                        'prom_avaluo' => (float) $v->prom_avaluo,
+                        'prom_prestamo' => (float) $v->prom_prestamo,
                         'ratio_prestamo_avaluo' => round($ratioValuador * 100, 1),
                         'ratio_calidad' => round($ratioCalidad, 2), // Precio remate / prestado
                         'desviacion_sucursal' => round($desviacion, 1),
@@ -606,10 +609,10 @@ class ColaboradoresController extends Controller
         $costoPromedioEmpleado = $numEmpleados > 0 ? $nominaTotal / $numEmpleados : 0;
         $ventaPromedioEmpleado = $numEmpleados > 0 ? $ventaTotalMonto / $numEmpleados : 0;
         $ticketsVentaPromedioEmpleado = $numEmpleados > 0 ? round($ventaTotalTickets / $numEmpleados, 1) : 0;
-        
+
         $utilidadBrutaGlobal = $ventaTotalMonto - $ventaTotalCosto;
         $utilidadBrutaPromedioEmpleado = $numEmpleados > 0 ? $utilidadBrutaGlobal / $numEmpleados : 0;
-        
+
         // Ratio de Rentabilidad (Req 88): Meta 3-4x
         $ratioUBvsCosto = $nominaTotal > 0 ? ($utilidadBrutaGlobal / $nominaTotal) : 0;
 
@@ -667,7 +670,7 @@ class ColaboradoresController extends Controller
 
         // Ordenamiento por productividad general
         $ordenarPor = $request->input('ordenar_por', 'todos');
-        usort($globalRank, function($a, $b) use ($ordenarPor) {
+        usort($globalRank, function ($a, $b) use ($ordenarPor) {
             if ($ordenarPor === 'ventas') {
                 return $b['ventas_monto'] <=> $a['ventas_monto'];
             }
@@ -678,7 +681,7 @@ class ColaboradoresController extends Controller
                 return $b['tickets_totales'] <=> $a['tickets_totales'];
             }
             if (str_starts_with($ordenarPor, 'm_')) {
-                $code = (int)substr($ordenarPor, 2);
+                $code = (int) substr($ordenarPor, 2);
                 $cntA = isset($a['movimientos'][$code]['tickets']) ? $a['movimientos'][$code]['tickets'] : 0;
                 $cntB = isset($b['movimientos'][$code]['tickets']) ? $b['movimientos'][$code]['tickets'] : 0;
                 return $cntB <=> $cntA;
@@ -689,23 +692,29 @@ class ColaboradoresController extends Controller
         // Gráfico de Barras Triple (Req 89): Venta, Utilidad y Costo real por empleado (Top 10)
         $topEmpleadosChart = array_slice($globalRank, 0, 10);
         $chartBarraTriple = [
-            'labels' => array_map(function($e) { 
+            'labels' => array_map(function ($e) {
                 $parts = explode(' ', trim($e['empleado']));
                 return count($parts) >= 2 ? $parts[0] . ' ' . $parts[1] : $e['empleado'];
             }, $topEmpleadosChart),
-            'ventas' => array_map(function($e) { return round($e['ventas_monto'], 2); }, $topEmpleadosChart),
-            'utilidad' => array_map(function($e) { return round($e['utilidad_bruta'], 2); }, $topEmpleadosChart),
-            'costo' => array_map(function($e) { return round($e['costo_estimado'], 2); }, $topEmpleadosChart),
+            'ventas' => array_map(function ($e) {
+                return round($e['ventas_monto'], 2);
+            }, $topEmpleadosChart),
+            'utilidad' => array_map(function ($e) {
+                return round($e['utilidad_bruta'], 2);
+            }, $topEmpleadosChart),
+            'costo' => array_map(function ($e) {
+                return round($e['costo_estimado'], 2);
+            }, $topEmpleadosChart),
         ];
 
         // Ordenar ratios de sucursales por ratio utilidad/nomina descendente (Req 91)
-        usort($ratiosSucursales, function($a, $b) {
+        usort($ratiosSucursales, function ($a, $b) {
             return $b['ratio_utilidad_nomina'] <=> $a['ratio_utilidad_nomina'];
         });
 
         // Resumen Global de Categorías ordenado en los 4 ramos oficiales: ORO, PLATA, VARIOS, AUTOS
         $ordenPreferido = ['ORO' => 1, 'PLATA' => 2, 'VARIOS' => 3, 'AUTOS' => 4];
-        uksort($globalCategoriasResumen, function($a, $b) use ($ordenPreferido) {
+        uksort($globalCategoriasResumen, function ($a, $b) use ($ordenPreferido) {
             return ($ordenPreferido[$a] ?? 99) <=> ($ordenPreferido[$b] ?? 99);
         });
         $montoTotalGlobalAvaluos = array_sum(array_column($globalCategoriasResumen, 'monto_avaluo'));
@@ -719,7 +728,7 @@ class ColaboradoresController extends Controller
         // Separar tablas de valuadores (Req 92 y 93)
         // 92. Calidad de Valuador (ordenados por mayor ratio o mayor volumen)
         $valuadoresCalidad = $valuadoresList;
-        usort($valuadoresCalidad, function($a, $b) {
+        usort($valuadoresCalidad, function ($a, $b) {
             return $b['total_avaluos'] <=> $a['total_avaluos'];
         });
 
@@ -743,8 +752,8 @@ class ColaboradoresController extends Controller
             $caminadosEnPeriodo = (clone $caminadoQuery)
                 ->where(function ($q) use ($fechaInicio, $fechaFin) {
                     $q->whereBetween('fecha_revision', [$fechaInicio, $fechaFin])
-                      ->orWhereBetween('fecha_recepcion', [$fechaInicio, $fechaFin])
-                      ->orWhereBetween('created_at', [$fechaInicio, $fechaFin]);
+                        ->orWhereBetween('fecha_recepcion', [$fechaInicio, $fechaFin])
+                        ->orWhereBetween('created_at', [$fechaInicio, $fechaFin]);
                 })
                 ->orderBy('fecha_revision', 'desc')
                 ->orderBy('id', 'desc')

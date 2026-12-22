@@ -184,10 +184,28 @@
             font-weight: 700;
             font-size: 0.85rem;
         }
-        .rank-1 { background-color: #ffd700; color: #856404; box-shadow: 0 0 10px rgba(255, 215, 0, 0.45); }
-        .rank-2 { background-color: #e0e0e0; color: #495057; }
-        .rank-3 { background-color: #cd7f32; color: #ffffff; }
-        .rank-other { background-color: #f1f5f9; color: #64748b; }
+
+        .rank-1 {
+            background-color: #ffd700;
+            color: #856404;
+            box-shadow: 0 0 10px rgba(255, 215, 0, 0.45);
+        }
+
+        .rank-2 {
+            background-color: #e0e0e0;
+            color: #495057;
+        }
+
+        .rank-3 {
+            background-color: #cd7f32;
+            color: #ffffff;
+        }
+
+        .rank-other {
+            background-color: #f1f5f9;
+            color: #64748b;
+        }
+
         .progress-micro {
             height: 6px;
             border-radius: 3px;
@@ -288,8 +306,10 @@
                     <div class="col-12 col-sm-6 col-lg-2">
                         <label class="form-label small fw-semibold text-muted mb-1">Autovaluado</label>
                         <select name="autovaluado" id="autovaluado" class="form-select form-select-sm">
-                            <option value="todos" {{ request('autovaluado', 'todos') === 'todos' ? 'selected' : '' }}>Todos</option>
-                            <option value="si" {{ request('autovaluado') === 'si' ? 'selected' : '' }}>Sí (Auto-preciado)</option>
+                            <option value="todos" {{ request('autovaluado', 'todos') === 'todos' ? 'selected' : '' }}>Todos
+                            </option>
+                            <option value="si" {{ request('autovaluado') === 'si' ? 'selected' : '' }}>Sí (Auto-preciado)
+                            </option>
                             <option value="no" {{ request('autovaluado') === 'no' ? 'selected' : '' }}>No (Manual)</option>
                         </select>
                     </div>
@@ -524,21 +544,29 @@
                             <span class="badge bg-warning text-dark fw-bold">Ranking</span>
                             <h5 class="fw-bold text-dark mb-0">Ranking de Familias Rematadas</h5>
                         </div>
-                        <small class="text-muted">Familias de artículos con mayor volumen y capital adjudicado a almoneda</small>
+                        <small class="text-muted">Familias de artículos con mayor volumen y capital adjudicado a
+                            almoneda</small>
                     </div>
                     <div class="d-flex flex-wrap align-items-center gap-2">
                         <div class="btn-group btn-group-sm" role="group" id="ranking-cat-filters">
-                            <button type="button" class="btn btn-outline-primary active btn-rank-cat" data-cat="todas">Todas</button>
+                            <button type="button" class="btn btn-outline-primary active btn-rank-cat"
+                                data-cat="todas">Todas</button>
                             <button type="button" class="btn btn-outline-primary btn-rank-cat" data-cat="Oro">Oro</button>
-                            <button type="button" class="btn btn-outline-primary btn-rank-cat" data-cat="Plata">Plata</button>
-                            <button type="button" class="btn btn-outline-primary btn-rank-cat" data-cat="Varios">Varios</button>
-                            <button type="button" class="btn btn-outline-primary btn-rank-cat" data-cat="Autos">Autos</button>
+                            <button type="button" class="btn btn-outline-primary btn-rank-cat"
+                                data-cat="Plata">Plata</button>
+                            <button type="button" class="btn btn-outline-primary btn-rank-cat"
+                                data-cat="Varios">Varios</button>
+                            <button type="button" class="btn btn-outline-primary btn-rank-cat"
+                                data-cat="Autos">Autos</button>
                         </div>
                         <div class="input-group input-group-sm" style="max-width: 220px;">
-                            <span class="input-group-text bg-white border-end-0"><i class="bi bi-search text-muted"></i></span>
-                            <input type="text" id="ranking-search" class="form-control border-start-0" placeholder="Buscar familia...">
+                            <span class="input-group-text bg-white border-end-0"><i
+                                    class="bi bi-search text-muted"></i></span>
+                            <input type="text" id="ranking-search" class="form-control border-start-0"
+                                placeholder="Buscar familia...">
                         </div>
-                        <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-export-ranking-csv" title="Exportar Ranking a CSV">
+                        <button type="button" class="btn btn-outline-secondary btn-sm" id="btn-export-ranking-csv"
+                            title="Exportar Ranking a CSV">
                             <i class="bi bi-download me-1"></i>CSV
                         </button>
                     </div>
@@ -572,7 +600,8 @@
                     </table>
                 </div>
             </div>
-            <div class="card-footer bg-white border-0 py-3 px-4 d-flex flex-wrap justify-content-between align-items-center">
+            <div
+                class="card-footer bg-white border-0 py-3 px-4 d-flex flex-wrap justify-content-between align-items-center">
                 <small class="text-muted" id="ranking-info">Mostrando 0 familias</small>
                 <div class="d-flex align-items-center gap-2">
                     <span class="small text-muted">Mostrar:</span>
@@ -699,7 +728,7 @@
 
             // Eventos Ranking de Familias
             document.querySelectorAll('.btn-rank-cat').forEach(btn => {
-                btn.addEventListener('click', function() {
+                btn.addEventListener('click', function () {
                     document.querySelectorAll('.btn-rank-cat').forEach(b => b.classList.remove('active'));
                     this.classList.add('active');
                     rankingCatFilter = this.getAttribute('data-cat');
@@ -708,21 +737,21 @@
             });
 
             if (rankingSearchInput) {
-                rankingSearchInput.addEventListener('input', function() {
+                rankingSearchInput.addEventListener('input', function () {
                     rankingSearchTerm = this.value.toLowerCase().trim();
                     filterAndRenderRanking();
                 });
             }
 
             if (rankingLimitSelect) {
-                rankingLimitSelect.addEventListener('change', function() {
+                rankingLimitSelect.addEventListener('change', function () {
                     rankingLimit = this.value === 'all' ? 9999 : parseInt(this.value, 10);
                     filterAndRenderRanking();
                 });
             }
 
             if (btnExportRankingCsv) {
-                btnExportRankingCsv.addEventListener('click', function() {
+                btnExportRankingCsv.addEventListener('click', function () {
                     exportRankingToCsv();
                 });
             }
@@ -1015,15 +1044,15 @@
                     const count = info.articulos || 0;
                     const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
                     return `
-                                <div class="d-flex justify-content-between align-items-center small py-1 border-bottom">
-                                    <div class="text-truncate me-2" title="${l}">
-                                        <span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background-color: ${colors[i]};"></span>
-                                        <span class="text-dark fw-semibold">${l}</span>
-                                        <span class="text-muted ms-1" style="font-size:0.75rem;">(${numberFormatter.format(count)} pzas)</span>
-                                    </div>
-                                    <span class="text-muted text-nowrap">${currencyFormatter.format(val)} <strong class="text-dark">(${pct}%)</strong></span>
-                                </div>
-                            `;
+                                                    <div class="d-flex justify-content-between align-items-center small py-1 border-bottom">
+                                                        <div class="text-truncate me-2" title="${l}">
+                                                            <span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background-color: ${colors[i]};"></span>
+                                                            <span class="text-dark fw-semibold">${l}</span>
+                                                            <span class="text-muted ms-1" style="font-size:0.75rem;">(${numberFormatter.format(count)} pzas)</span>
+                                                        </div>
+                                                        <span class="text-muted text-nowrap">${currencyFormatter.format(val)} <strong class="text-dark">(${pct}%)</strong></span>
+                                                    </div>
+                                                `;
                 }).join('');
             }
 
@@ -1080,15 +1109,15 @@
                     const count = info.articulos || 0;
                     const pct = total > 0 ? ((val / total) * 100).toFixed(1) : '0.0';
                     return `
-                                <div class="d-flex justify-content-between align-items-center small py-1 border-bottom">
-                                    <div class="text-truncate me-2" title="${l}">
-                                        <span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background-color: ${colors[i]};"></span>
-                                        <span class="text-dark fw-semibold">${l}</span>
-                                        <span class="text-muted ms-1" style="font-size:0.75rem;">(${numberFormatter.format(count)} pzas)</span>
-                                    </div>
-                                    <span class="text-muted text-nowrap">${currencyFormatter.format(val)} <strong class="text-dark">(${pct}%)</strong></span>
-                                </div>
-                            `;
+                                                    <div class="d-flex justify-content-between align-items-center small py-1 border-bottom">
+                                                        <div class="text-truncate me-2" title="${l}">
+                                                            <span class="d-inline-block rounded-circle me-1" style="width: 10px; height: 10px; background-color: ${colors[i]};"></span>
+                                                            <span class="text-dark fw-semibold">${l}</span>
+                                                            <span class="text-muted ms-1" style="font-size:0.75rem;">(${numberFormatter.format(count)} pzas)</span>
+                                                        </div>
+                                                        <span class="text-muted text-nowrap">${currencyFormatter.format(val)} <strong class="text-dark">(${pct}%)</strong></span>
+                                                    </div>
+                                                `;
                 }).join('');
             }
 
@@ -1184,13 +1213,13 @@
 
                 if (total === 0) {
                     tbody.innerHTML = `
-                                <tr>
-                                    <td colspan="10" class="text-center py-4 text-muted">
-                                        <i class="bi bi-inbox fs-3 d-block mb-2"></i>
-                                        No se encontraron artículos rematados en el periodo o con los filtros seleccionados.
-                                    </td>
-                                </tr>
-                            `;
+                                                    <tr>
+                                                        <td colspan="10" class="text-center py-4 text-muted">
+                                                            <i class="bi bi-inbox fs-3 d-block mb-2"></i>
+                                                            No se encontraron artículos rematados en el periodo o con los filtros seleccionados.
+                                                        </td>
+                                                    </tr>
+                                                `;
                     document.getElementById('tabla-info').textContent = 'Mostrando 0 de 0 prendas';
                     btnPrevPage.disabled = true;
                     btnNextPage.disabled = true;
@@ -1231,47 +1260,47 @@
                         : '';
 
                     html += `
-                                <tr>
-                                    <td class="ps-4 font-monospace fw-bold text-dark">
-                                        ${item.cod_contrato && item.cod_contrato !== '-' ? '#' + item.cod_contrato : '<span class="text-muted">-</span>'}
-                                    </td>
-                                    <td>
-                                        <span class="badge bg-light text-secondary border">${item.sucursal}</span>
-                                    </td>
-                                    <td>
-                                        <span class="text-dark fw-semibold">${item.fecha_formato}</span>
-                                        ${diasSub}
-                                    </td>
-                                    <td>
-                                        <span class="badge ${badgeCatClass} badge-cat">${item.categoria}</span>
-                                        ${item.familia ? `<small class="text-muted d-block mt-1 fw-semibold text-truncate" style="max-width: 140px; font-size: 0.70rem;" title="${item.familia}">${item.familia}</small>` : ''}
-                                    </td>
-                                    <td>
-                                        <div class="fw-semibold text-dark text-truncate" style="max-width: 250px;" title="${item.observaciones || item.descripcion}">
-                                            ${item.descripcion}
-                                        </div>
-                                        <small class="text-muted text-truncate d-block" style="max-width: 250px; font-size: 0.73rem;" title="${item.observaciones}">
-                                            ${item.observaciones || 'Sin observaciones'}
-                                        </small>
-                                    </td>
-                                    <td class="text-center">
-                                        ${autoBadge}
-                                    </td>
-                                    <td class="text-end font-monospace fw-bold text-dark">
-                                        ${currencyFormatter.format(item.prestamo)}
-                                    </td>
-                                    <td class="text-end font-monospace fw-bold text-primary">
-                                        ${currencyFormatter.format(item.precio)}
-                                    </td>
-                                    <td class="text-end font-monospace">
-                                        <span class="fw-semibold text-success">+${item.margen_pct}%</span>
-                                        <br><small class="text-muted" style="font-size: 0.72rem;">${currencyFormatter.format(margenPesos)}</small>
-                                    </td>
-                                    <td class="text-center pe-4">
-                                        <span class="badge ${badgeStatusClass} badge-cat">${item.estatus_actual}</span>
-                                    </td>
-                                </tr>
-                            `;
+                                                    <tr>
+                                                        <td class="ps-4 font-monospace fw-bold text-dark">
+                                                            ${item.cod_contrato && item.cod_contrato !== '-' ? '#' + item.cod_contrato : '<span class="text-muted">-</span>'}
+                                                        </td>
+                                                        <td>
+                                                            <span class="badge bg-light text-secondary border">${item.sucursal}</span>
+                                                        </td>
+                                                        <td>
+                                                            <span class="text-dark fw-semibold">${item.fecha_formato}</span>
+                                                            ${diasSub}
+                                                        </td>
+                                                        <td>
+                                                            <span class="badge ${badgeCatClass} badge-cat">${item.categoria}</span>
+                                                            ${item.familia ? `<small class="text-muted d-block mt-1 fw-semibold text-truncate" style="max-width: 140px; font-size: 0.70rem;" title="${item.familia}">${item.familia}</small>` : ''}
+                                                        </td>
+                                                        <td>
+                                                            <div class="fw-semibold text-dark text-truncate" style="max-width: 250px;" title="${item.observaciones || item.descripcion}">
+                                                                ${item.descripcion}
+                                                            </div>
+                                                            <small class="text-muted text-truncate d-block" style="max-width: 250px; font-size: 0.73rem;" title="${item.observaciones}">
+                                                                ${item.observaciones || 'Sin observaciones'}
+                                                            </small>
+                                                        </td>
+                                                        <td class="text-center">
+                                                            ${autoBadge}
+                                                        </td>
+                                                        <td class="text-end font-monospace fw-bold text-dark">
+                                                            ${currencyFormatter.format(item.prestamo)}
+                                                        </td>
+                                                        <td class="text-end font-monospace fw-bold text-primary">
+                                                            ${currencyFormatter.format(item.precio)}
+                                                        </td>
+                                                        <td class="text-end font-monospace">
+                                                            <span class="fw-semibold text-success">+${item.margen_pct}%</span>
+                                                            <br><small class="text-muted" style="font-size: 0.72rem;">${currencyFormatter.format(margenPesos)}</small>
+                                                        </td>
+                                                        <td class="text-center pe-4">
+                                                            <span class="badge ${badgeStatusClass} badge-cat">${item.estatus_actual}</span>
+                                                        </td>
+                                                    </tr>
+                                                `;
                 });
 
                 tbody.innerHTML = html;
@@ -1287,9 +1316,9 @@
                 if (!rawRankingFamilias) return;
 
                 filteredRankingFamilias = rawRankingFamilias.filter(f => {
-                    const matchCat = (rankingCatFilter === 'todas') || 
+                    const matchCat = (rankingCatFilter === 'todas') ||
                         (f.categoria && f.categoria.toLowerCase() === rankingCatFilter.toLowerCase());
-                    const matchSearch = !rankingSearchTerm || 
+                    const matchSearch = !rankingSearchTerm ||
                         (f.familia && f.familia.toLowerCase().includes(rankingSearchTerm));
                     return matchCat && matchSearch;
                 });
@@ -1303,13 +1332,13 @@
 
                 if (total === 0) {
                     tbody.innerHTML = `
-                        <tr>
-                            <td colspan="10" class="text-center py-4 text-muted">
-                                <i class="bi bi-inbox fs-3 d-block mb-2"></i>
-                                No se encontraron familias de prendas con los filtros aplicados.
-                            </td>
-                        </tr>
-                    `;
+                                            <tr>
+                                                <td colspan="10" class="text-center py-4 text-muted">
+                                                    <i class="bi bi-inbox fs-3 d-block mb-2"></i>
+                                                    No se encontraron familias de prendas con los filtros aplicados.
+                                                </td>
+                                            </tr>
+                                        `;
                     document.getElementById('ranking-info').textContent = 'Mostrando 0 familias';
                     return;
                 }
@@ -1334,46 +1363,46 @@
                     const pctBar = Math.min(100, Math.round((f.articulos / maxPieces) * 100));
 
                     html += `
-                        <tr>
-                            <td class="ps-4 text-center">
-                                <span class="rank-medal ${rankClass}">${rank}</span>
-                            </td>
-                            <td>
-                                <div class="fw-bold text-dark">${f.familia}</div>
-                                <small class="text-muted" style="font-size: 0.72rem;">Tipo: ${f.tipo_prenda}</small>
-                            </td>
-                            <td class="text-center">
-                                <span class="badge ${badgeCatClass} badge-cat">${f.categoria}</span>
-                            </td>
-                            <td class="text-center">
-                                <span class="fw-bold text-dark">${numberFormatter.format(f.articulos)}</span>
-                                <div class="progress progress-micro mx-auto mt-1" style="width: 50px;">
-                                    <div class="progress-bar bg-primary" role="progressbar" style="width: ${pctBar}%;"></div>
-                                </div>
-                            </td>
-                            <td class="text-end font-monospace fw-bold text-dark">
-                                ${currencyFormatter.format(f.prestamo)}
-                            </td>
-                            <td class="text-end font-monospace">
-                                <span class="badge bg-light text-secondary border">${f.porcentaje_total}%</span>
-                            </td>
-                            <td class="text-end font-monospace fw-bold text-primary">
-                                ${currencyFormatter.format(f.precio)}
-                            </td>
-                            <td class="text-end font-monospace">
-                                <span class="fw-bold text-success">+${f.margen_pct}%</span>
-                                <br><small class="text-muted" style="font-size: 0.72rem;">${currencyFormatter.format(f.margen_monto)}</small>
-                            </td>
-                            <td class="text-end font-monospace fw-semibold text-secondary">
-                                ${currencyFormatter.format(f.ticket_promedio)}
-                            </td>
-                            <td class="text-center pe-4">
-                                <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2 btn-ver-familia-prendas" data-familia="${f.familia}" title="Ver prendas de esta familia">
-                                    <i class="bi bi-filter me-1"></i>Prendas
-                                </button>
-                            </td>
-                        </tr>
-                    `;
+                                            <tr>
+                                                <td class="ps-4 text-center">
+                                                    <span class="rank-medal ${rankClass}">${rank}</span>
+                                                </td>
+                                                <td>
+                                                    <div class="fw-bold text-dark">${f.familia}</div>
+                                                    <small class="text-muted" style="font-size: 0.72rem;">Tipo: ${f.tipo_prenda}</small>
+                                                </td>
+                                                <td class="text-center">
+                                                    <span class="badge ${badgeCatClass} badge-cat">${f.categoria}</span>
+                                                </td>
+                                                <td class="text-center">
+                                                    <span class="fw-bold text-dark">${numberFormatter.format(f.articulos)}</span>
+                                                    <div class="progress progress-micro mx-auto mt-1" style="width: 50px;">
+                                                        <div class="progress-bar bg-primary" role="progressbar" style="width: ${pctBar}%;"></div>
+                                                    </div>
+                                                </td>
+                                                <td class="text-end font-monospace fw-bold text-dark">
+                                                    ${currencyFormatter.format(f.prestamo)}
+                                                </td>
+                                                <td class="text-end font-monospace">
+                                                    <span class="badge bg-light text-secondary border">${f.porcentaje_total}%</span>
+                                                </td>
+                                                <td class="text-end font-monospace fw-bold text-primary">
+                                                    ${currencyFormatter.format(f.precio)}
+                                                </td>
+                                                <td class="text-end font-monospace">
+                                                    <span class="fw-bold text-success">+${f.margen_pct}%</span>
+                                                    <br><small class="text-muted" style="font-size: 0.72rem;">${currencyFormatter.format(f.margen_monto)}</small>
+                                                </td>
+                                                <td class="text-end font-monospace fw-semibold text-secondary">
+                                                    ${currencyFormatter.format(f.ticket_promedio)}
+                                                </td>
+                                                <td class="text-center pe-4">
+                                                    <button type="button" class="btn btn-sm btn-outline-primary py-1 px-2 btn-ver-familia-prendas" data-familia="${f.familia}" title="Ver prendas de esta familia">
+                                                        <i class="bi bi-filter me-1"></i>Prendas
+                                                    </button>
+                                                </td>
+                                            </tr>
+                                        `;
                 });
 
                 tbody.innerHTML = html;
@@ -1381,7 +1410,7 @@
 
                 // Botones para filtrar la tabla inferior
                 document.querySelectorAll('.btn-ver-familia-prendas').forEach(btn => {
-                    btn.onclick = function() {
+                    btn.onclick = function () {
                         const fam = this.getAttribute('data-familia');
                         searchInput.value = fam;
                         currentPage = 1;

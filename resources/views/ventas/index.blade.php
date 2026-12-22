@@ -142,7 +142,8 @@
                 <p class="text-muted mb-0">Desempeño de ventas de piso, rentabilidad y métodos de cobro</p>
             </div>
             <div class="col-12 col-md-4 text-md-end mt-2 mt-md-0">
-                <a href="#seccion-ventas-autorematados" class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
+                <a href="#seccion-ventas-autorematados"
+                    class="btn btn-outline-primary btn-sm rounded-pill px-3 fw-semibold shadow-sm">
                     <i class="bi bi-stars me-1"></i> Ventas Auto Rematados
                     <span class="badge bg-primary text-white ms-1 rounded-pill" id="badge-shortcut-autorematados">0</span>
                 </a>
@@ -154,19 +155,21 @@
             <div class="card-body p-4">
                 <form id="filter-form" class="row g-3">
                     @if(auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin')
-                    <div class="col-md-2">
-                        <label class="form-label fw-semibold">Regional</label>
-                        <select name="regional_user_id" id="regional_user_id" class="form-select" onchange="const url = new URL(window.location.href); if(this.value){ url.searchParams.set('regional_user_id', this.value); } else { url.searchParams.delete('regional_user_id'); } url.searchParams.delete('sucursal_id'); window.location.href = url.toString();">
-                            <option value="">-- Todos --</option>
-                            @foreach($regionales ?? [] as $reg)
-                                <option value="{{ $reg->id }}" {{ (isset($regionalUserId) && $regionalUserId == $reg->id) ? 'selected' : '' }}>
-                                    {{ $reg->nombre_completo }}
-                                </option>
-                            @endforeach
-                        </select>
-                    </div>
+                        <div class="col-md-2">
+                            <label class="form-label fw-semibold">Regional</label>
+                            <select name="regional_user_id" id="regional_user_id" class="form-select"
+                                onchange="const url = new URL(window.location.href); if(this.value){ url.searchParams.set('regional_user_id', this.value); } else { url.searchParams.delete('regional_user_id'); } url.searchParams.delete('sucursal_id'); window.location.href = url.toString();">
+                                <option value="">-- Todos --</option>
+                                @foreach($regionales ?? [] as $reg)
+                                    <option value="{{ $reg->id }}" {{ (isset($regionalUserId) && $regionalUserId == $reg->id) ? 'selected' : '' }}>
+                                        {{ $reg->nombre_completo }}
+                                    </option>
+                                @endforeach
+                            </select>
+                        </div>
                     @endif
-                    <div class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-2' : 'col-md-3' }}">
+                    <div
+                        class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-2' : 'col-md-3' }}">
                         <label class="form-label fw-semibold">Sucursal</label>
                         <select name="sucursal_id" id="sucursal_id" class="form-select">
                             <option value="">-- Todas las Sucursales --</option>
@@ -187,11 +190,14 @@
                         <input type="date" name="fecha_fin" id="fecha_fin" value="{{ substr($fechaFin, 0, 10) }}"
                             class="form-control">
                     </div>
-                    <div class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-2' : 'col-md-3' }}">
+                    <div
+                        class="{{ (auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') ? 'col-md-2' : 'col-md-3' }}">
                         <label class="form-label fw-semibold">Autovaluado</label>
                         <select name="autovaluado" id="autovaluado" class="form-select">
-                            <option value="todos" {{ request('autovaluado', 'todos') === 'todos' ? 'selected' : '' }}>-- Todos --</option>
-                            <option value="si" {{ request('autovaluado') === 'si' ? 'selected' : '' }}>Sí (Auto-preciado)</option>
+                            <option value="todos" {{ request('autovaluado', 'todos') === 'todos' ? 'selected' : '' }}>-- Todos
+                                --</option>
+                            <option value="si" {{ request('autovaluado') === 'si' ? 'selected' : '' }}>Sí (Auto-preciado)
+                            </option>
                             <option value="no" {{ request('autovaluado') === 'no' ? 'selected' : '' }}>No (Manual)</option>
                         </select>
                     </div>
@@ -212,7 +218,8 @@
                     <div class="card-body p-4">
                         <div class="d-flex align-items-center justify-content-between mb-3">
                             <h6 class="text-muted text-uppercase fw-bold ls-1 mb-0">
-                                <span class="metric-tooltip" id="tooltip-ventas-totales" data-bs-toggle="tooltip" data-bs-html="true" title="Cargando desglose...">
+                                <span class="metric-tooltip" id="tooltip-ventas-totales" data-bs-toggle="tooltip"
+                                    data-bs-html="true" title="Cargando desglose...">
                                     Ventas Totales
                                 </span>
                             </h6>
@@ -232,7 +239,8 @@
                     <div class="card-body p-4">
                         <div class="d-flex align-items-center justify-content-between mb-3">
                             <h6 class="text-muted text-uppercase fw-bold ls-1 mb-0">
-                                <span class="metric-tooltip" id="tooltip-total-tickets" data-bs-toggle="tooltip" data-bs-html="true" title="Cargando desglose...">
+                                <span class="metric-tooltip" id="tooltip-total-tickets" data-bs-toggle="tooltip"
+                                    data-bs-html="true" title="Cargando desglose...">
                                     Contratos de ventas, apartados y creditos liquidados
                                 </span>
                             </h6>
@@ -252,7 +260,8 @@
                     <div class="card-body p-4">
                         <div class="d-flex align-items-center justify-content-between mb-3">
                             <h6 class="text-muted text-uppercase fw-bold ls-1 mb-0">
-                                <span class="metric-tooltip" id="tooltip-utilidad-bruta" data-bs-toggle="tooltip" data-bs-html="true" title="Cargando desglose...">
+                                <span class="metric-tooltip" id="tooltip-utilidad-bruta" data-bs-toggle="tooltip"
+                                    data-bs-html="true" title="Cargando desglose...">
                                     Utilidad Venta
                                 </span>
                             </h6>
@@ -275,7 +284,8 @@
                     <div class="card-body p-3">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <h6 class="text-muted text-uppercase fw-bold ls-1 mb-0" style="font-size: 0.8rem;">
-                                <span class="metric-tooltip" id="tooltip-ventas-directas" data-bs-toggle="tooltip" data-bs-html="true" title="Cargando desglose...">
+                                <span class="metric-tooltip" id="tooltip-ventas-directas" data-bs-toggle="tooltip"
+                                    data-bs-html="true" title="Cargando desglose...">
                                     Ventas Directas
                                 </span>
                             </h6>
@@ -315,7 +325,8 @@
                     <div class="card-body p-3">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <h6 class="text-muted text-uppercase fw-bold ls-1 mb-0" style="font-size: 0.8rem;">
-                                <span class="metric-tooltip" id="tooltip-apartados-liquidados" data-bs-toggle="tooltip" data-bs-html="true" title="Cargando desglose...">
+                                <span class="metric-tooltip" id="tooltip-apartados-liquidados" data-bs-toggle="tooltip"
+                                    data-bs-html="true" title="Cargando desglose...">
                                     Apartados Liquidados
                                 </span>
                             </h6>
@@ -325,7 +336,8 @@
                         </div>
                         <h3 class="fw-bold text-dark mb-0" id="kpi-apartados-liquidados">$ 0.00</h3>
                         <div class="d-flex justify-content-between align-items-center mt-1 mb-2">
-                            <span class="text-muted small fw-semibold" id="kpi-apartados-liquidados-contratos">0 Contratos</span>
+                            <span class="text-muted small fw-semibold" id="kpi-apartados-liquidados-contratos">0
+                                Contratos</span>
                         </div>
                         <div class="border-top pt-2 mt-2">
                             <div class="d-flex justify-content-between mb-1" style="font-size: 0.75rem;">
@@ -355,7 +367,8 @@
                     <div class="card-body p-3">
                         <div class="d-flex align-items-center justify-content-between mb-2">
                             <h6 class="text-muted text-uppercase fw-bold ls-1 mb-0" style="font-size: 0.8rem;">
-                                <span class="metric-tooltip" id="tooltip-creditos-liquidados" data-bs-toggle="tooltip" data-bs-html="true" title="Cargando desglose...">
+                                <span class="metric-tooltip" id="tooltip-creditos-liquidados" data-bs-toggle="tooltip"
+                                    data-bs-html="true" title="Cargando desglose...">
                                     Créditos Liquidados
                                 </span>
                             </h6>
@@ -365,7 +378,8 @@
                         </div>
                         <h3 class="fw-bold text-dark mb-0" id="kpi-creditos-liquidados">$ 0.00</h3>
                         <div class="d-flex justify-content-between align-items-center mt-1 mb-2">
-                            <span class="text-muted small fw-semibold" id="kpi-creditos-liquidados-contratos">0 Contratos</span>
+                            <span class="text-muted small fw-semibold" id="kpi-creditos-liquidados-contratos">0
+                                Contratos</span>
                         </div>
                         <div class="border-top pt-2 mt-2">
                             <div class="d-flex justify-content-between mb-1" style="font-size: 0.75rem;">
@@ -402,7 +416,8 @@
                             </div>
                             <div>
                                 <h6 class="text-muted text-uppercase fw-bold ls-1 mb-0">
-                                    <span class="metric-tooltip" id="tooltip-descuento-total" data-bs-toggle="tooltip" data-bs-html="true" title="Cargando desglose...">
+                                    <span class="metric-tooltip" id="tooltip-descuento-total" data-bs-toggle="tooltip"
+                                        data-bs-html="true" title="Cargando desglose...">
                                         Total en Descuentos
                                     </span>
                                 </h6>
@@ -429,7 +444,8 @@
                             </div>
                             <div>
                                 <h6 class="text-muted text-uppercase fw-bold ls-1 mb-0">
-                                    <span class="metric-tooltip" id="tooltip-pagos-metodos" data-bs-toggle="tooltip" data-bs-html="true" title="Cargando desglose...">
+                                    <span class="metric-tooltip" id="tooltip-pagos-metodos" data-bs-toggle="tooltip"
+                                        data-bs-html="true" title="Cargando desglose...">
                                         Efectivo / Tarjeta
                                     </span>
                                 </h6>
@@ -492,10 +508,12 @@
             <div class="col-lg-4 col-md-12 mb-3">
                 <div class="card shadow-sm border-0 rounded-3 h-100">
                     <div class="card-header bg-white border-0 pt-3 px-3 d-flex align-items-center">
-                        <div class="icon-shape bg-light-warning text-warning me-2" style="width:34px; height:34px; font-size:1rem;">
+                        <div class="icon-shape bg-light-warning text-warning me-2"
+                            style="width:34px; height:34px; font-size:1rem;">
                             <i class="bi bi-gem"></i>
                         </div>
-                        <h6 class="fw-bold mb-0 text-dark">Top 10 Metal <span class="text-muted fw-normal small">(Más Vendidos)</span></h6>
+                        <h6 class="fw-bold mb-0 text-dark">Top 10 Metal <span class="text-muted fw-normal small">(Más
+                                Vendidos)</span></h6>
                     </div>
                     <div class="card-body p-0">
                         <div class="table-responsive">
@@ -504,7 +522,8 @@
                                     <tr>
                                         <th class="ps-3 py-2 text-uppercase text-muted small fw-bold">Artículo</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold text-end">Vendidos</th>
-                                        <th class="pe-3 py-2 text-uppercase text-muted small fw-bold text-end">Venta Total</th>
+                                        <th class="pe-3 py-2 text-uppercase text-muted small fw-bold text-end">Venta Total
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody id="top-articulos-metal">
@@ -522,10 +541,12 @@
             <div class="col-lg-4 col-md-12 mb-3">
                 <div class="card shadow-sm border-0 rounded-3 h-100">
                     <div class="card-header bg-white border-0 pt-3 px-3 d-flex align-items-center">
-                        <div class="icon-shape bg-light-primary text-primary me-2" style="width:34px; height:34px; font-size:1rem;">
+                        <div class="icon-shape bg-light-primary text-primary me-2"
+                            style="width:34px; height:34px; font-size:1rem;">
                             <i class="bi bi-box-seam-fill"></i>
                         </div>
-                        <h6 class="fw-bold mb-0 text-dark">Top 10 Varios <span class="text-muted fw-normal small">(Más Vendidos)</span></h6>
+                        <h6 class="fw-bold mb-0 text-dark">Top 10 Varios <span class="text-muted fw-normal small">(Más
+                                Vendidos)</span></h6>
                     </div>
                     <div class="card-body p-0">
                         <div class="table-responsive">
@@ -534,7 +555,8 @@
                                     <tr>
                                         <th class="ps-3 py-2 text-uppercase text-muted small fw-bold">Artículo</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold text-end">Vendidos</th>
-                                        <th class="pe-3 py-2 text-uppercase text-muted small fw-bold text-end">Venta Total</th>
+                                        <th class="pe-3 py-2 text-uppercase text-muted small fw-bold text-end">Venta Total
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody id="top-articulos-varios">
@@ -552,10 +574,12 @@
             <div class="col-lg-4 col-md-12 mb-3">
                 <div class="card shadow-sm border-0 rounded-3 h-100">
                     <div class="card-header bg-white border-0 pt-3 px-3 d-flex align-items-center">
-                        <div class="icon-shape bg-light-success text-success me-2" style="width:34px; height:34px; font-size:1rem;">
+                        <div class="icon-shape bg-light-success text-success me-2"
+                            style="width:34px; height:34px; font-size:1rem;">
                             <i class="bi bi-car-front-fill"></i>
                         </div>
-                        <h6 class="fw-bold mb-0 text-dark">Top 10 Autos <span class="text-muted fw-normal small">(Más Vendidos)</span></h6>
+                        <h6 class="fw-bold mb-0 text-dark">Top 10 Autos <span class="text-muted fw-normal small">(Más
+                                Vendidos)</span></h6>
                     </div>
                     <div class="card-body p-0">
                         <div class="table-responsive">
@@ -564,7 +588,8 @@
                                     <tr>
                                         <th class="ps-3 py-2 text-uppercase text-muted small fw-bold">Artículo</th>
                                         <th class="py-2 text-uppercase text-muted small fw-bold text-end">Vendidos</th>
-                                        <th class="pe-3 py-2 text-uppercase text-muted small fw-bold text-end">Venta Total</th>
+                                        <th class="pe-3 py-2 text-uppercase text-muted small fw-bold text-end">Venta Total
+                                        </th>
                                     </tr>
                                 </thead>
                                 <tbody id="top-articulos-autos">
@@ -584,10 +609,12 @@
             <div class="col-12">
                 <div class="card shadow-sm border-0 rounded-3">
                     <div class="card-header bg-white border-0 pt-3 px-3 d-flex align-items-center">
-                        <div class="icon-shape bg-light-info text-info me-2" style="width:34px; height:34px; font-size:1rem;">
+                        <div class="icon-shape bg-light-info text-info me-2"
+                            style="width:34px; height:34px; font-size:1rem;">
                             <i class="bi bi-percent"></i>
                         </div>
-                        <h6 class="fw-bold mb-0 text-dark">Top 10 Artículos <span class="text-muted fw-normal small">(Mayor Margen %)</span></h6>
+                        <h6 class="fw-bold mb-0 text-dark">Top 10 Artículos <span class="text-muted fw-normal small">(Mayor
+                                Margen %)</span></h6>
                     </div>
                     <div class="card-body p-0">
                         <div class="table-responsive">
@@ -621,8 +648,10 @@
                                 <span class="badge bg-primary bg-opacity-10 text-primary me-2">
                                     <i class="bi bi-stars me-1"></i>Autovaluados
                                 </span>
-                                <h5 class="fw-bold text-dark d-inline mb-0">Reporte de Ventas con Artículos Auto Rematados</h5>
-                                <div class="text-muted small mt-1">Ventas de artículos de Varios marcados como auto-rematados (autovaluados) en el periodo filtrado</div>
+                                <h5 class="fw-bold text-dark d-inline mb-0">Reporte de Ventas con Artículos Auto Rematados
+                                </h5>
+                                <div class="text-muted small mt-1">Ventas de artículos de Varios marcados como
+                                    auto-rematados (autovaluados) en el periodo filtrado</div>
                             </div>
                             <div class="d-flex flex-wrap align-items-center gap-2">
                                 <div class="input-group input-group-sm" style="width: auto;">
@@ -634,16 +663,20 @@
                                     </select>
                                 </div>
                                 <div class="form-check form-switch mb-0 me-2">
-                                    <input class="form-check-input cursor-pointer" type="checkbox" id="chk-incluir-canceladas">
-                                    <label class="form-check-label small fw-semibold text-muted cursor-pointer" for="chk-incluir-canceladas">
+                                    <input class="form-check-input cursor-pointer" type="checkbox"
+                                        id="chk-incluir-canceladas">
+                                    <label class="form-check-label small fw-semibold text-muted cursor-pointer"
+                                        for="chk-incluir-canceladas">
                                         Incluir canceladas
                                     </label>
                                 </div>
                                 <div class="input-group input-group-sm" style="width: 240px;">
                                     <span class="input-group-text bg-white"><i class="bi bi-search text-muted"></i></span>
-                                    <input type="text" class="form-control" id="buscador-autorematados" placeholder="Buscar prenda, marca, cliente...">
+                                    <input type="text" class="form-control" id="buscador-autorematados"
+                                        placeholder="Buscar prenda, marca, cliente...">
                                 </div>
-                                <button type="button" class="btn btn-outline-success btn-sm fw-semibold" id="btn-exportar-autorematados-csv">
+                                <button type="button" class="btn btn-outline-success btn-sm fw-semibold"
+                                    id="btn-exportar-autorematados-csv">
                                     <i class="bi bi-file-earmark-excel me-1"></i> Exportar Excel
                                 </button>
                             </div>
@@ -653,38 +686,45 @@
                         <div class="row g-2">
                             <div class="col-6 col-md-4 col-xl-2">
                                 <div class="p-2 px-3 rounded-3 bg-light border">
-                                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Artículos Vigentes</small>
+                                    <small class="text-muted text-uppercase fw-bold d-block"
+                                        style="font-size: 0.68rem;">Artículos Vigentes</small>
                                     <span class="fw-bold text-dark fs-6 num-cell" id="auto-res-vigentes">0</span>
                                     <small class="text-danger ms-1 d-none" id="auto-res-canceladas-badge"></small>
                                 </div>
                             </div>
                             <div class="col-6 col-md-4 col-xl-2">
                                 <div class="p-2 px-3 rounded-3 bg-light border">
-                                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Préstamo</small>
+                                    <small class="text-muted text-uppercase fw-bold d-block"
+                                        style="font-size: 0.68rem;">Préstamo</small>
                                     <span class="fw-bold text-dark fs-6 num-cell" id="auto-res-prestamo">$0.00</span>
                                 </div>
                             </div>
                             <div class="col-6 col-md-4 col-xl-2">
                                 <div class="p-2 px-3 rounded-3 bg-light border">
-                                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Avalúo</small>
+                                    <small class="text-muted text-uppercase fw-bold d-block"
+                                        style="font-size: 0.68rem;">Avalúo</small>
                                     <span class="fw-bold text-secondary fs-6 num-cell" id="auto-res-avaluo">$0.00</span>
                                 </div>
                             </div>
                             <div class="col-6 col-md-4 col-xl-2">
                                 <div class="p-2 px-3 rounded-3 bg-light border">
-                                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Precio Lista</small>
+                                    <small class="text-muted text-uppercase fw-bold d-block"
+                                        style="font-size: 0.68rem;">Precio Lista</small>
                                     <span class="fw-bold text-dark fs-6 num-cell" id="auto-res-precio-lista">$0.00</span>
                                 </div>
                             </div>
                             <div class="col-6 col-md-4 col-xl-2">
                                 <div class="p-2 px-3 rounded-3 bg-light border">
-                                    <small class="text-muted text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Descuento</small>
+                                    <small class="text-muted text-uppercase fw-bold d-block"
+                                        style="font-size: 0.68rem;">Descuento</small>
                                     <span class="fw-bold text-danger fs-6 num-cell" id="auto-res-descuento">$0.00</span>
                                 </div>
                             </div>
                             <div class="col-6 col-md-4 col-xl-2">
-                                <div class="p-2 px-3 rounded-3 bg-success bg-opacity-10 border border-success border-opacity-25">
-                                    <small class="text-success text-uppercase fw-bold d-block" style="font-size: 0.68rem;">Total Vendido</small>
+                                <div
+                                    class="p-2 px-3 rounded-3 bg-success bg-opacity-10 border border-success border-opacity-25">
+                                    <small class="text-success text-uppercase fw-bold d-block"
+                                        style="font-size: 0.68rem;">Total Vendido</small>
                                     <span class="fw-bold text-success fs-6 num-cell" id="auto-res-vendido">$0.00</span>
                                 </div>
                             </div>
@@ -711,12 +751,14 @@
                                 </thead>
                                 <tbody id="tbody-ventas-autorematados">
                                     <tr>
-                                        <td colspan="11" class="text-center text-muted py-4">Cargando ventas de artículos auto rematados...</td>
+                                        <td colspan="11" class="text-center text-muted py-4">Cargando ventas de artículos
+                                            auto rematados...</td>
                                     </tr>
                                 </tbody>
                                 <tfoot class="table-light fw-bold d-none" id="tfoot-ventas-autorematados">
                                     <tr>
-                                        <td colspan="6" class="text-end text-uppercase small text-muted">Totales Vigentes (filtrados):</td>
+                                        <td colspan="6" class="text-end text-uppercase small text-muted">Totales Vigentes
+                                            (filtrados):</td>
                                         <td class="text-end num-cell" id="auto-foot-prestamo">$0.00</td>
                                         <td class="text-end num-cell" id="auto-foot-lista">$0.00</td>
                                         <td class="text-end text-success num-cell" id="auto-foot-vendido">$0.00</td>
@@ -739,7 +781,8 @@
                     <h5 class="modal-title fw-bold" id="modalMarcasLabel">
                         <i class="bi bi-tag-fill me-2"></i> Top 10 Marcas
                     </h5>
-                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal" aria-label="Close"></button>
+                    <button type="button" class="btn-close btn-close-white" data-bs-dismiss="modal"
+                        aria-label="Close"></button>
                 </div>
                 <div class="modal-body p-4">
                     <div class="mb-3 text-muted" id="modal-subtitle" style="font-size: 0.9rem;">
@@ -934,49 +977,49 @@
                         : '<span class="badge bg-light text-secondary border rounded-pill px-2">No</span>';
 
                     html += `
-                        <tr class="${esCanc ? 'row-cancelada' : ''}">
-                            <td class="num-cell fw-semibold">${escapeHtml(r.sucursal)}</td>
-                            <td class="num-cell">
-                                <div class="fw-bold text-dark">Venta #${r.cod_venta}</div>
-                                <div class="small text-muted">Mov: ${r.cod_movimiento}${r.contrato ? ` • Cont: ${r.contrato}` : ''}</div>
-                            </td>
-                            <td class="text-center num-cell">
-                                <div class="fw-semibold">${escapeHtml(r.f_venta)}</div>
-                                <div class="mt-1">${badgeEst}</div>
-                            </td>
-                            <td>
-                                <div class="fw-bold text-dark">${escapeHtml(r.prenda || 'VARIOS')}</div>
-                                ${marcaMod ? `<div class="small text-muted">${escapeHtml(marcaMod)}</div>` : ''}
-                                <div class="small font-monospace text-secondary">
-                                    ${escapeHtml(r.codigo || ('ID ' + r.cod_varios))}${r.nserie && r.nserie !== 'SS' ? ` • S/N: ${escapeHtml(r.nserie)}` : ''}
-                                </div>
-                            </td>
-                            <td class="text-center num-cell">${autoBadge}</td>
-                            <td>
-                                <div class="fw-semibold text-dark">${escapeHtml(r.cliente || '-')}</div>
-                                <div class="small text-muted"><i class="bi bi-person-badge me-1"></i>${escapeHtml(r.vendedor || '-')}</div>
-                                ${r.tipo_pago ? `<span class="badge bg-light text-secondary border mt-1">${escapeHtml(r.tipo_pago)}</span>` : ''}
-                            </td>
-                            <td class="text-end num-cell">
-                                <div class="fw-semibold">${formatter.format(r.prestamo || 0)}</div>
-                                <div class="small text-muted">Aval: ${formatter.format(r.avaluo || 0)}</div>
-                            </td>
-                            <td class="text-end num-cell">
-                                <div>${formatter.format(r.precio_lista || 0)}</div>
-                                ${Number(r.descuento || 0) > 0 ? `<div class="small text-danger">-${formatter.format(r.descuento)}</div>` : '<div class="small text-muted">Desc: $0.00</div>'}
-                            </td>
-                            <td class="text-end num-cell">
-                                <div class="fw-bold text-success">${formatter.format(r.venta_total || 0)}</div>
-                                <div class="small ${utilidad >= 0 ? 'text-primary' : 'text-danger'}">Ut: ${formatter.format(utilidad)}</div>
-                            </td>
-                            <td class="text-center num-cell">
-                                <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">${escapeHtml(r.p_venta || '-')}</span>
-                            </td>
-                            <td>
-                                <span class="obs-truncate small text-muted" title="${escapeHtml(r.observaciones || '')}">${escapeHtml(r.observaciones || '-')}</span>
-                            </td>
-                        </tr>
-                    `;
+                                                <tr class="${esCanc ? 'row-cancelada' : ''}">
+                                                    <td class="num-cell fw-semibold">${escapeHtml(r.sucursal)}</td>
+                                                    <td class="num-cell">
+                                                        <div class="fw-bold text-dark">Venta #${r.cod_venta}</div>
+                                                        <div class="small text-muted">Mov: ${r.cod_movimiento}${r.contrato ? ` • Cont: ${r.contrato}` : ''}</div>
+                                                    </td>
+                                                    <td class="text-center num-cell">
+                                                        <div class="fw-semibold">${escapeHtml(r.f_venta)}</div>
+                                                        <div class="mt-1">${badgeEst}</div>
+                                                    </td>
+                                                    <td>
+                                                        <div class="fw-bold text-dark">${escapeHtml(r.prenda || 'VARIOS')}</div>
+                                                        ${marcaMod ? `<div class="small text-muted">${escapeHtml(marcaMod)}</div>` : ''}
+                                                        <div class="small font-monospace text-secondary">
+                                                            ${escapeHtml(r.codigo || ('ID ' + r.cod_varios))}${r.nserie && r.nserie !== 'SS' ? ` • S/N: ${escapeHtml(r.nserie)}` : ''}
+                                                        </div>
+                                                    </td>
+                                                    <td class="text-center num-cell">${autoBadge}</td>
+                                                    <td>
+                                                        <div class="fw-semibold text-dark">${escapeHtml(r.cliente || '-')}</div>
+                                                        <div class="small text-muted"><i class="bi bi-person-badge me-1"></i>${escapeHtml(r.vendedor || '-')}</div>
+                                                        ${r.tipo_pago ? `<span class="badge bg-light text-secondary border mt-1">${escapeHtml(r.tipo_pago)}</span>` : ''}
+                                                    </td>
+                                                    <td class="text-end num-cell">
+                                                        <div class="fw-semibold">${formatter.format(r.prestamo || 0)}</div>
+                                                        <div class="small text-muted">Aval: ${formatter.format(r.avaluo || 0)}</div>
+                                                    </td>
+                                                    <td class="text-end num-cell">
+                                                        <div>${formatter.format(r.precio_lista || 0)}</div>
+                                                        ${Number(r.descuento || 0) > 0 ? `<div class="small text-danger">-${formatter.format(r.descuento)}</div>` : '<div class="small text-muted">Desc: $0.00</div>'}
+                                                    </td>
+                                                    <td class="text-end num-cell">
+                                                        <div class="fw-bold text-success">${formatter.format(r.venta_total || 0)}</div>
+                                                        <div class="small ${utilidad >= 0 ? 'text-primary' : 'text-danger'}">Ut: ${formatter.format(utilidad)}</div>
+                                                    </td>
+                                                    <td class="text-center num-cell">
+                                                        <span class="badge bg-info bg-opacity-10 text-info border border-info border-opacity-25">${escapeHtml(r.p_venta || '-')}</span>
+                                                    </td>
+                                                    <td>
+                                                        <span class="obs-truncate small text-muted" title="${escapeHtml(r.observaciones || '')}">${escapeHtml(r.observaciones || '-')}</span>
+                                                    </td>
+                                                </tr>
+                                            `;
                 });
 
                 tbody.innerHTML = html;
@@ -1069,13 +1112,13 @@
                     new bootstrap.Tooltip(el, { html: true, placement: 'top' });
                 }
             }
- 
+
             function updateDashboard(data) {
                 // KPIs Principales
                 updateElementText('kpi-ventas-totales', formatter.format(data.ventasTotales || 0));
                 updateElementText('kpi-ticket-promedio', `Ticket Promedio: ${formatter.format(data.ticketPromedio || 0)}`);
                 updateElementText('kpi-total-tickets', `${numberFormatter.format(data.totalTickets || 0)} Contratos`);
- 
+
                 updateElementText('kpi-utilidad-bruta', formatter.format(data.utilidadBruta || 0));
                 updateElementText('kpi-margen-venta', `${(data.margenVentaPorcentaje || 0).toFixed(1)}% Margen de Venta`);
 
@@ -1104,16 +1147,16 @@
                 updateElementText('kpi-creditos-liquidados-plata', `${formatter.format(credDet.Plata ? credDet.Plata.monto : 0)} (${numberFormatter.format(credDet.Plata ? credDet.Plata.cantidad : 0)})`);
                 updateElementText('kpi-creditos-liquidados-varios', `${formatter.format(credDet.Varios ? credDet.Varios.monto : 0)} (${numberFormatter.format(credDet.Varios ? credDet.Varios.cantidad : 0)})`);
                 updateElementText('kpi-creditos-liquidados-autos', `${formatter.format(credDet.Autos ? credDet.Autos.monto : 0)} (${numberFormatter.format(credDet.Autos ? credDet.Autos.cantidad : 0)})`);
- 
+
                 // Descuentos y Tarjetas
                 updateElementText('kpi-descuento-total', formatter.format(data.montoDescuentoTotal || 0));
                 updateElementText('kpi-tickets-descuento', numberFormatter.format(data.ticketsConDescuento || 0));
- 
+
                 updateElementText('kpi-pagos-efectivo', formatter.format(data.pagosEfectivo || 0));
                 updateElementText('kpi-pagos-tarjeta', formatter.format(data.pagosTarjeta || 0));
                 updateElementText('kpi-porcentaje-efectivo', `${(data.pagosEfectivoPorcentaje || 0).toFixed(1)}%`);
                 updateElementText('kpi-porcentaje-tarjeta', `${(data.pagosTarjetaPorcentaje || 0).toFixed(1)}%`);
-                
+
                 updateElementText('kpi-contratos-efectivo', numberFormatter.format(data.contratosEfectivo || 0));
                 updateElementText('kpi-contratos-tarjeta', numberFormatter.format(data.contratosTarjeta || 0));
 
@@ -1122,147 +1165,147 @@
 
                 // 1. Ventas Totales Tooltip
                 const vtaTotalHtml = `
-                    <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 250px;">
-                        <strong class="d-block mb-1 border-bottom pb-1">Desglose de Ventas:</strong>
-                        <span class="text-muted small fw-bold">POR TIPO DE TRANSACCIÓN</span>
-                        <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.monto : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Apartados Liquidados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.monto : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Créditos Liquidados:</span> <span class="fw-bold">${formatter.format(dV.credito ? dV.credito.monto : 0)}</span></div>
-                        <hr class="my-1">
-                        <span class="text-muted small fw-bold">POR FAMILIA DE PRENDA</span>
-                        <div class="d-flex justify-content-between"><span>Oro:</span> <span class="fw-bold">${formatter.format(dF.Oro ? dF.Oro.monto : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Varios:</span> <span class="fw-bold">${formatter.format(dF.Varios ? dF.Varios.monto : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Autos:</span> <span class="fw-bold">${formatter.format(dF.Autos ? dF.Autos.monto : 0)}</span></div>
-                        <hr class="my-1">
-                        <div class="d-flex justify-content-between fw-bold"><span>VENTAS TOTALES</span> <span class="text-success">${formatter.format(data.ventasTotales || 0)}</span></div>
-                    </div>
-                `;
+                                            <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 250px;">
+                                                <strong class="d-block mb-1 border-bottom pb-1">Desglose de Ventas:</strong>
+                                                <span class="text-muted small fw-bold">POR TIPO DE TRANSACCIÓN</span>
+                                                <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.monto : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Apartados Liquidados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.monto : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Créditos Liquidados:</span> <span class="fw-bold">${formatter.format(dV.credito ? dV.credito.monto : 0)}</span></div>
+                                                <hr class="my-1">
+                                                <span class="text-muted small fw-bold">POR FAMILIA DE PRENDA</span>
+                                                <div class="d-flex justify-content-between"><span>Oro:</span> <span class="fw-bold">${formatter.format(dF.Oro ? dF.Oro.monto : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Varios:</span> <span class="fw-bold">${formatter.format(dF.Varios ? dF.Varios.monto : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Autos:</span> <span class="fw-bold">${formatter.format(dF.Autos ? dF.Autos.monto : 0)}</span></div>
+                                                <hr class="my-1">
+                                                <div class="d-flex justify-content-between fw-bold"><span>VENTAS TOTALES</span> <span class="text-success">${formatter.format(data.ventasTotales || 0)}</span></div>
+                                            </div>
+                                        `;
                 updateTooltip('tooltip-ventas-totales', vtaTotalHtml);
 
                 // Tooltips para los nuevos KPIs individuales
                 const vtaDir = dV.venta || {};
                 const vtaDirHtml = `
-                    <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 230px;">
-                        <strong class="d-block mb-1 border-bottom pb-1">Desglose Ventas Directas:</strong>
-                        <div class="d-flex justify-content-between"><span>Monto Total:</span> <span class="fw-bold">${formatter.format(vtaDir.monto || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Cantidad:</span> <span class="fw-bold">${numberFormatter.format(vtaDir.cantidad || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Utilidad:</span> <span class="fw-bold text-success">${formatter.format(vtaDir.utilidad || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Descuento:</span> <span class="fw-bold text-danger">${formatter.format(vtaDir.descuento || 0)}</span></div>
-                        <hr class="my-1">
-                        <div class="d-flex justify-content-between"><span>Cobro Efectivo:</span> <span class="fw-bold text-success">${formatter.format(vtaDir.efectivo || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Cobro Tarjeta:</span> <span class="fw-bold text-primary">${formatter.format(vtaDir.tarjeta || 0)}</span></div>
-                    </div>
-                `;
+                                            <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 230px;">
+                                                <strong class="d-block mb-1 border-bottom pb-1">Desglose Ventas Directas:</strong>
+                                                <div class="d-flex justify-content-between"><span>Monto Total:</span> <span class="fw-bold">${formatter.format(vtaDir.monto || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Cantidad:</span> <span class="fw-bold">${numberFormatter.format(vtaDir.cantidad || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Utilidad:</span> <span class="fw-bold text-success">${formatter.format(vtaDir.utilidad || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Descuento:</span> <span class="fw-bold text-danger">${formatter.format(vtaDir.descuento || 0)}</span></div>
+                                                <hr class="my-1">
+                                                <div class="d-flex justify-content-between"><span>Cobro Efectivo:</span> <span class="fw-bold text-success">${formatter.format(vtaDir.efectivo || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Cobro Tarjeta:</span> <span class="fw-bold text-primary">${formatter.format(vtaDir.tarjeta || 0)}</span></div>
+                                            </div>
+                                        `;
                 updateTooltip('tooltip-ventas-directas', vtaDirHtml);
 
                 const aptLiq = dV.apartado || {};
                 const aptLiqHtml = `
-                    <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 230px;">
-                        <strong class="d-block mb-1 border-bottom pb-1">Desglose Apartados Liquidados:</strong>
-                        <div class="d-flex justify-content-between"><span>Monto Total:</span> <span class="fw-bold">${formatter.format(aptLiq.monto || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Cantidad:</span> <span class="fw-bold">${numberFormatter.format(aptLiq.cantidad || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Utilidad:</span> <span class="fw-bold text-success">${formatter.format(aptLiq.utilidad || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Descuento:</span> <span class="fw-bold text-danger">${formatter.format(aptLiq.descuento || 0)}</span></div>
-                        <hr class="my-1">
-                        <div class="d-flex justify-content-between"><span>Cobro Efectivo:</span> <span class="fw-bold text-success">${formatter.format(aptLiq.efectivo || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Cobro Tarjeta:</span> <span class="fw-bold text-primary">${formatter.format(aptLiq.tarjeta || 0)}</span></div>
-                    </div>
-                `;
+                                            <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 230px;">
+                                                <strong class="d-block mb-1 border-bottom pb-1">Desglose Apartados Liquidados:</strong>
+                                                <div class="d-flex justify-content-between"><span>Monto Total:</span> <span class="fw-bold">${formatter.format(aptLiq.monto || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Cantidad:</span> <span class="fw-bold">${numberFormatter.format(aptLiq.cantidad || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Utilidad:</span> <span class="fw-bold text-success">${formatter.format(aptLiq.utilidad || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Descuento:</span> <span class="fw-bold text-danger">${formatter.format(aptLiq.descuento || 0)}</span></div>
+                                                <hr class="my-1">
+                                                <div class="d-flex justify-content-between"><span>Cobro Efectivo:</span> <span class="fw-bold text-success">${formatter.format(aptLiq.efectivo || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Cobro Tarjeta:</span> <span class="fw-bold text-primary">${formatter.format(aptLiq.tarjeta || 0)}</span></div>
+                                            </div>
+                                        `;
                 updateTooltip('tooltip-apartados-liquidados', aptLiqHtml);
 
                 const credLiq = dV.credito || {};
                 const credLiqHtml = `
-                    <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 230px;">
-                        <strong class="d-block mb-1 border-bottom pb-1">Desglose Créditos Liquidados:</strong>
-                        <div class="d-flex justify-content-between"><span>Monto Total:</span> <span class="fw-bold">${formatter.format(credLiq.monto || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Cantidad:</span> <span class="fw-bold">${numberFormatter.format(credLiq.cantidad || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Utilidad:</span> <span class="fw-bold text-success">${formatter.format(credLiq.utilidad || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Descuento:</span> <span class="fw-bold text-danger">${formatter.format(credLiq.descuento || 0)}</span></div>
-                        <hr class="my-1">
-                        <div class="d-flex justify-content-between"><span>Cobro Efectivo:</span> <span class="fw-bold text-success">${formatter.format(credLiq.efectivo || 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Cobro Tarjeta:</span> <span class="fw-bold text-primary">${formatter.format(credLiq.tarjeta || 0)}</span></div>
-                    </div>
-                `;
+                                            <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 230px;">
+                                                <strong class="d-block mb-1 border-bottom pb-1">Desglose Créditos Liquidados:</strong>
+                                                <div class="d-flex justify-content-between"><span>Monto Total:</span> <span class="fw-bold">${formatter.format(credLiq.monto || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Cantidad:</span> <span class="fw-bold">${numberFormatter.format(credLiq.cantidad || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Utilidad:</span> <span class="fw-bold text-success">${formatter.format(credLiq.utilidad || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Descuento:</span> <span class="fw-bold text-danger">${formatter.format(credLiq.descuento || 0)}</span></div>
+                                                <hr class="my-1">
+                                                <div class="d-flex justify-content-between"><span>Cobro Efectivo:</span> <span class="fw-bold text-success">${formatter.format(credLiq.efectivo || 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Cobro Tarjeta:</span> <span class="fw-bold text-primary">${formatter.format(credLiq.tarjeta || 0)}</span></div>
+                                            </div>
+                                        `;
                 updateTooltip('tooltip-creditos-liquidados', credLiqHtml);
 
                 // 2. Contratos Tooltip
                 const contHtml = `
-                    <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 250px;">
-                        <strong class="d-block mb-1 border-bottom pb-1">Desglose de Contratos:</strong>
-                        <span class="text-muted small fw-bold">POR TIPO DE TRANSACCIÓN</span>
-                        <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${numberFormatter.format(dV.venta ? dV.venta.cantidad : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Apartados Liquidados:</span> <span class="fw-bold">${numberFormatter.format(dV.apartado ? dV.apartado.cantidad : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Créditos Liquidados:</span> <span class="fw-bold">${numberFormatter.format(dV.credito ? dV.credito.cantidad : 0)}</span></div>
-                        <hr class="my-1">
-                        <span class="text-muted small fw-bold">POR FAMILIA DE PRENDA</span>
-                        <div class="d-flex justify-content-between"><span>Oro:</span> <span class="fw-bold">${numberFormatter.format(dF.Oro ? dF.Oro.cantidad : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Varios:</span> <span class="fw-bold">${numberFormatter.format(dF.Varios ? dF.Varios.cantidad : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Autos:</span> <span class="fw-bold">${numberFormatter.format(dF.Autos ? dF.Autos.cantidad : 0)}</span></div>
-                        <hr class="my-1">
-                        <div class="d-flex justify-content-between fw-bold"><span>TOTAL CONTRATOS</span> <span class="text-info">${numberFormatter.format(data.totalTickets || 0)}</span></div>
-                    </div>
-                `;
+                                            <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 250px;">
+                                                <strong class="d-block mb-1 border-bottom pb-1">Desglose de Contratos:</strong>
+                                                <span class="text-muted small fw-bold">POR TIPO DE TRANSACCIÓN</span>
+                                                <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${numberFormatter.format(dV.venta ? dV.venta.cantidad : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Apartados Liquidados:</span> <span class="fw-bold">${numberFormatter.format(dV.apartado ? dV.apartado.cantidad : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Créditos Liquidados:</span> <span class="fw-bold">${numberFormatter.format(dV.credito ? dV.credito.cantidad : 0)}</span></div>
+                                                <hr class="my-1">
+                                                <span class="text-muted small fw-bold">POR FAMILIA DE PRENDA</span>
+                                                <div class="d-flex justify-content-between"><span>Oro:</span> <span class="fw-bold">${numberFormatter.format(dF.Oro ? dF.Oro.cantidad : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Varios:</span> <span class="fw-bold">${numberFormatter.format(dF.Varios ? dF.Varios.cantidad : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Autos:</span> <span class="fw-bold">${numberFormatter.format(dF.Autos ? dF.Autos.cantidad : 0)}</span></div>
+                                                <hr class="my-1">
+                                                <div class="d-flex justify-content-between fw-bold"><span>TOTAL CONTRATOS</span> <span class="text-info">${numberFormatter.format(data.totalTickets || 0)}</span></div>
+                                            </div>
+                                        `;
                 updateTooltip('tooltip-total-tickets', contHtml);
 
                 // 3. Utilidad Venta Tooltip
                 const utilHtml = `
-                    <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 250px;">
-                        <strong class="d-block mb-1 border-bottom pb-1">Desglose de Utilidad:</strong>
-                        <span class="text-muted small fw-bold">POR TIPO DE TRANSACCIÓN</span>
-                        <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.utilidad : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Apartados Liquidados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.utilidad : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Créditos Liquidados:</span> <span class="fw-bold">${formatter.format(dV.credito ? dV.credito.utilidad : 0)}</span></div>
-                        <hr class="my-1">
-                        <span class="text-muted small fw-bold">POR FAMILIA DE PRENDA</span>
-                        <div class="d-flex justify-content-between"><span>Oro:</span> <span class="fw-bold">${formatter.format(dF.Oro ? dF.Oro.utilidad : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Varios:</span> <span class="fw-bold">${formatter.format(dF.Varios ? dF.Varios.utilidad : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Autos:</span> <span class="fw-bold">${formatter.format(dF.Autos ? dF.Autos.utilidad : 0)}</span></div>
-                        <hr class="my-1">
-                        <div class="d-flex justify-content-between fw-bold"><span>UTILIDAD TOTAL</span> <span class="text-primary">${formatter.format(data.utilidadBruta || 0)}</span></div>
-                    </div>
-                `;
+                                            <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 250px;">
+                                                <strong class="d-block mb-1 border-bottom pb-1">Desglose de Utilidad:</strong>
+                                                <span class="text-muted small fw-bold">POR TIPO DE TRANSACCIÓN</span>
+                                                <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.utilidad : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Apartados Liquidados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.utilidad : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Créditos Liquidados:</span> <span class="fw-bold">${formatter.format(dV.credito ? dV.credito.utilidad : 0)}</span></div>
+                                                <hr class="my-1">
+                                                <span class="text-muted small fw-bold">POR FAMILIA DE PRENDA</span>
+                                                <div class="d-flex justify-content-between"><span>Oro:</span> <span class="fw-bold">${formatter.format(dF.Oro ? dF.Oro.utilidad : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Varios:</span> <span class="fw-bold">${formatter.format(dF.Varios ? dF.Varios.utilidad : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Autos:</span> <span class="fw-bold">${formatter.format(dF.Autos ? dF.Autos.utilidad : 0)}</span></div>
+                                                <hr class="my-1">
+                                                <div class="d-flex justify-content-between fw-bold"><span>UTILIDAD TOTAL</span> <span class="text-primary">${formatter.format(data.utilidadBruta || 0)}</span></div>
+                                            </div>
+                                        `;
                 updateTooltip('tooltip-utilidad-bruta', utilHtml);
 
                 // 4. Total en Descuentos Tooltip
                 const descHtml = `
-                    <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 250px;">
-                        <strong class="d-block mb-1 border-bottom pb-1">Desglose de Descuentos:</strong>
-                        <span class="text-muted small fw-bold">POR TIPO DE TRANSACCIÓN</span>
-                        <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.descuento : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Apartados Liquidados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.descuento : 0)}</span></div>
-                        <hr class="my-1">
-                        <span class="text-muted small fw-bold">POR FAMILIA DE PRENDA</span>
-                        <div class="d-flex justify-content-between"><span>Oro:</span> <span class="fw-bold">${formatter.format(dF.Oro ? dF.Oro.descuento : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Varios:</span> <span class="fw-bold">${formatter.format(dF.Varios ? dF.Varios.descuento : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Autos:</span> <span class="fw-bold">${formatter.format(dF.Autos ? dF.Autos.descuento : 0)}</span></div>
-                        <hr class="my-1">
-                        <div class="d-flex justify-content-between fw-bold"><span>DESCUENTOS TOTALES</span> <span class="text-warning">${formatter.format(data.montoDescuentoTotal || 0)}</span></div>
-                    </div>
-                `;
+                                            <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 250px;">
+                                                <strong class="d-block mb-1 border-bottom pb-1">Desglose de Descuentos:</strong>
+                                                <span class="text-muted small fw-bold">POR TIPO DE TRANSACCIÓN</span>
+                                                <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.descuento : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Apartados Liquidados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.descuento : 0)}</span></div>
+                                                <hr class="my-1">
+                                                <span class="text-muted small fw-bold">POR FAMILIA DE PRENDA</span>
+                                                <div class="d-flex justify-content-between"><span>Oro:</span> <span class="fw-bold">${formatter.format(dF.Oro ? dF.Oro.descuento : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Varios:</span> <span class="fw-bold">${formatter.format(dF.Varios ? dF.Varios.descuento : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Autos:</span> <span class="fw-bold">${formatter.format(dF.Autos ? dF.Autos.descuento : 0)}</span></div>
+                                                <hr class="my-1">
+                                                <div class="d-flex justify-content-between fw-bold"><span>DESCUENTOS TOTALES</span> <span class="text-warning">${formatter.format(data.montoDescuentoTotal || 0)}</span></div>
+                                            </div>
+                                        `;
                 updateTooltip('tooltip-descuento-total', descHtml);
 
                 // 5. Efectivo / Tarjeta Tooltip
                 const pagosHtml = `
-                    <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 250px;">
-                        <strong class="d-block mb-1 border-bottom pb-1">Desglose por Medio de Pago:</strong>
-                        <span class="text-success small fw-bold">EFECTIVO POR ORIGEN</span>
-                        <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.efectivo : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Apartados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.efectivo : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Créditos:</span> <span class="fw-bold">${formatter.format(dV.credito ? dV.credito.efectivo : 0)}</span></div>
-                        <hr class="my-1">
-                        <span class="text-primary small fw-bold">TARJETA POR ORIGEN</span>
-                        <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.tarjeta : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Apartados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.tarjeta : 0)}</span></div>
-                        <div class="d-flex justify-content-between"><span>Créditos:</span> <span class="fw-bold">${formatter.format(dV.credito ? dV.credito.tarjeta : 0)}</span></div>
-                    </div>
-                `;
+                                            <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 250px;">
+                                                <strong class="d-block mb-1 border-bottom pb-1">Desglose por Medio de Pago:</strong>
+                                                <span class="text-success small fw-bold">EFECTIVO POR ORIGEN</span>
+                                                <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.efectivo : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Apartados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.efectivo : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Créditos:</span> <span class="fw-bold">${formatter.format(dV.credito ? dV.credito.efectivo : 0)}</span></div>
+                                                <hr class="my-1">
+                                                <span class="text-primary small fw-bold">TARJETA POR ORIGEN</span>
+                                                <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.tarjeta : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Apartados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.tarjeta : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Créditos:</span> <span class="fw-bold">${formatter.format(dV.credito ? dV.credito.tarjeta : 0)}</span></div>
+                                            </div>
+                                        `;
                 updateTooltip('tooltip-pagos-metodos', pagosHtml);
 
                 // Tablas 3 Top 10 Artículos (Más Vendidos por Categoría: Metal, Varios, Autos)
                 renderTopTable('top-articulos-metal', data.topArticulosMetal);
                 renderTopTable('top-articulos-varios', data.topArticulosVarios);
                 renderTopTable('top-articulos-autos', data.topArticulosAutos);
-                
+
                 // Tabla Top 10 Mayor Margen %
                 renderTopMargenTable('top-articulos-margen', data.topArticulosMargen);
 
@@ -1284,21 +1327,21 @@
                             tr.className = 'cursor-pointer';
                             tr.title = tipoPrenda === 1 ? 'Haz clic para ver kilatajes' : 'Haz clic para ver marcas';
                             tr.innerHTML = `
-                                <td class="ps-3 py-2 fw-bold text-dark small">
-                                    <i class="bi bi-info-circle text-primary me-1"></i> ${escapeHtml(item.nombre)}
-                                </td>
-                                <td class="py-2 text-end text-success small fw-semibold">${formatter.format(item.utilidad)}</td>
-                                <td class="pe-3 py-2 text-end fw-bold text-dark small">${(item.margen_prc || 0).toFixed(1)}%</td>
-                            `;
-                            tr.addEventListener('click', function() {
+                                                        <td class="ps-3 py-2 fw-bold text-dark small">
+                                                            <i class="bi bi-info-circle text-primary me-1"></i> ${escapeHtml(item.nombre)}
+                                                        </td>
+                                                        <td class="py-2 text-end text-success small fw-semibold">${formatter.format(item.utilidad)}</td>
+                                                        <td class="pe-3 py-2 text-end fw-bold text-dark small">${(item.margen_prc || 0).toFixed(1)}%</td>
+                                                    `;
+                            tr.addEventListener('click', function () {
                                 mostrarMarcas(codPrenda, item.nombre, tipoPrenda);
                             });
                         } else {
                             tr.innerHTML = `
-                                <td class="ps-3 py-2 fw-bold text-dark small">${escapeHtml(item.nombre)}</td>
-                                <td class="py-2 text-end text-success small fw-semibold">${formatter.format(item.utilidad)}</td>
-                                <td class="pe-3 py-2 text-end fw-bold text-dark small">${(item.margen_prc || 0).toFixed(1)}%</td>
-                            `;
+                                                        <td class="ps-3 py-2 fw-bold text-dark small">${escapeHtml(item.nombre)}</td>
+                                                        <td class="py-2 text-end text-success small fw-semibold">${formatter.format(item.utilidad)}</td>
+                                                        <td class="pe-3 py-2 text-end fw-bold text-dark small">${(item.margen_prc || 0).toFixed(1)}%</td>
+                                                    `;
                         }
                         tbody.appendChild(tr);
                     });
@@ -1320,21 +1363,21 @@
                             tr.className = 'cursor-pointer';
                             tr.title = tipoPrenda === 1 ? 'Haz clic para ver kilatajes' : 'Haz clic para ver marcas';
                             tr.innerHTML = `
-                                <td class="ps-3 py-2 fw-bold text-dark small">
-                                    <i class="bi bi-info-circle text-primary me-1"></i> ${escapeHtml(item.nombre)}
-                                </td>
-                                <td class="py-2 text-end small">${numberFormatter.format(item.cantidad)}</td>
-                                <td class="pe-3 py-2 text-end fw-bold text-primary small">${formatter.format(item.ventas)}</td>
-                            `;
-                            tr.addEventListener('click', function() {
+                                                        <td class="ps-3 py-2 fw-bold text-dark small">
+                                                            <i class="bi bi-info-circle text-primary me-1"></i> ${escapeHtml(item.nombre)}
+                                                        </td>
+                                                        <td class="py-2 text-end small">${numberFormatter.format(item.cantidad)}</td>
+                                                        <td class="pe-3 py-2 text-end fw-bold text-primary small">${formatter.format(item.ventas)}</td>
+                                                    `;
+                            tr.addEventListener('click', function () {
                                 mostrarMarcas(codPrenda, item.nombre, tipoPrenda);
                             });
                         } else {
                             tr.innerHTML = `
-                                <td class="ps-3 py-2 fw-bold text-dark small">${escapeHtml(item.nombre)}</td>
-                                <td class="py-2 text-end small">${numberFormatter.format(item.cantidad)}</td>
-                                <td class="pe-3 py-2 text-end fw-bold text-primary small">${formatter.format(item.ventas)}</td>
-                            `;
+                                                        <td class="ps-3 py-2 fw-bold text-dark small">${escapeHtml(item.nombre)}</td>
+                                                        <td class="py-2 text-end small">${numberFormatter.format(item.cantidad)}</td>
+                                                        <td class="pe-3 py-2 text-end fw-bold text-primary small">${formatter.format(item.ventas)}</td>
+                                                    `;
                         }
                         tbody.appendChild(tr);
                     });
@@ -1423,10 +1466,10 @@
             function escapeHtml(str) {
                 if (!str) return '';
                 return str.replace(/&/g, '&amp;')
-                          .replace(/</g, '&lt;')
-                          .replace(/>/g, '&gt;')
-                          .replace(/"/g, '&quot;')
-                          .replace(/'/g, '&#039;');
+                    .replace(/</g, '&lt;')
+                    .replace(/>/g, '&gt;')
+                    .replace(/"/g, '&quot;')
+                    .replace(/'/g, '&#039;');
             }
 
             function mostrarMarcas(codPrenda, prendaNombre, codTipoPrenda = 0) {
@@ -1437,7 +1480,7 @@
                 const label = document.getElementById('modalMarcasLabel');
                 const colLabel = document.getElementById('modal-col-label');
                 const esMetal = Number(codTipoPrenda) === 1;
-                
+
                 if (!modalElement || !tbody) return;
 
                 label.innerHTML = esMetal
@@ -1448,7 +1491,7 @@
                     : `Mostrando las marcas con más operaciones de venta en el período.`;
                 if (colLabel) colLabel.innerText = esMetal ? 'Kilataje' : 'Marca';
                 tbody.innerHTML = '<tr><td colspan="3" class="text-center py-4"><div class="spinner-border spinner-border-sm text-primary" role="status"></div> Cargando...</td></tr>';
-                
+
                 // Mostrar modal (reutilizando instancia para evitar backdrops duplicados)
                 const modal = bootstrap.Modal.getOrCreateInstance(modalElement);
                 modal.show();
@@ -1485,15 +1528,15 @@
                             if (index === 0) badgeClass = 'bg-warning text-dark';
                             else if (index === 1) badgeClass = 'bg-light text-dark border';
                             else if (index === 2) badgeClass = 'bg-danger text-white';
-                            
+
                             tr.innerHTML = `
-                                <td>
-                                    <span class="badge ${badgeClass} rounded-pill me-2" style="width: 24px; display: inline-block; text-align: center;">${index + 1}</span>
-                                    <span class="fw-semibold text-dark">${escapeHtml(item.marca || 'Desconocido')}</span>
-                                </td>
-                                <td class="text-center fw-bold">${numberFormatter.format(item.total)}</td>
-                                <td class="text-end text-primary fw-bold">${formatter.format(item.monto)}</td>
-                            `;
+                                                        <td>
+                                                            <span class="badge ${badgeClass} rounded-pill me-2" style="width: 24px; display: inline-block; text-align: center;">${index + 1}</span>
+                                                            <span class="fw-semibold text-dark">${escapeHtml(item.marca || 'Desconocido')}</span>
+                                                        </td>
+                                                        <td class="text-center fw-bold">${numberFormatter.format(item.total)}</td>
+                                                        <td class="text-end text-primary fw-bold">${formatter.format(item.monto)}</td>
+                                                    `;
                             tbody.appendChild(tr);
                         });
                     })

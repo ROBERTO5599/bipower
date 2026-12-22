@@ -12,6 +12,26 @@ use App\Services\PowerBIPermissionService;
 
 class InventarioPisoController extends Controller
 {
+    /**
+     * Filtra la colección de sucursales permitidas aceptando un ID único o múltiples separados por coma.
+     */
+    private function filterSucursalesByParam($sucursales, $sucursalIdParam)
+    {
+        if (empty($sucursalIdParam)) {
+            return $sucursales;
+        }
+        $raw = is_array($sucursalIdParam) ? implode(',', $sucursalIdParam) : (string) $sucursalIdParam;
+        $raw = trim($raw);
+        if ($raw === '' || strtolower($raw) === 'all' || strtolower($raw) === 'todas') {
+            return $sucursales;
+        }
+        $ids = array_values(array_filter(array_map('trim', explode(',', $raw)), fn($v) => $v !== '' && strtolower($v) !== 'all'));
+        if (empty($ids)) {
+            return $sucursales;
+        }
+        return $sucursales->filter(fn($s) => in_array((string) $s->id_valora_mas, $ids, true))->values();
+    }
+
     public function index(Request $request)
     {
         $fechaInicio = now()->startOfMonth()->toDateString();
@@ -36,9 +56,7 @@ class InventarioPisoController extends Controller
         $sucursalId = $request->input('sucursal_id');
         $filtroAutovaluado = strtolower((string) $request->input('autovaluado', 'todos')); // 'todos' | 'si' | 'no'
 
-        $sucursalesSeleccionadas = $sucursalId
-            ? $sucursales->filter(fn($s) => (string)$s->id_valora_mas === (string)$sucursalId)
-            : $sucursales;
+        $sucursalesSeleccionadas = $this->filterSucursalesByParam($sucursales, $sucursalId);
 
         // Detectar qué bases ya tienen la columna varios.autovaluado
         $dbsConAutovaluado = collect();
@@ -222,7 +240,7 @@ class InventarioPisoController extends Controller
                         $itemFecha = \Carbon\Carbon::parse($item->fecha);
                         $dias = $itemFecha->lessThanOrEqualTo($fechaCorteCarbon) ? (int) $itemFecha->diffInDays($fechaCorteCarbon) : 0;
                     }
-                    $valor = (float)$item->prestamo;
+                    $valor = (float) $item->prestamo;
 
                     $valorTotalInventario += $valor;
                     $totalArticulosN++;
@@ -280,29 +298,44 @@ class InventarioPisoController extends Controller
                     // Rangos
                     if ($dias <= 30) {
                         $rangos['0-30']++;
-                        if ($item->categoria == 'Oro') $rangosOro['0-30']++;
-                        elseif ($item->categoria == 'Autos') $rangosAutos['0-30']++;
-                        else $rangosVarios['0-30']++;
+                        if ($item->categoria == 'Oro')
+                            $rangosOro['0-30']++;
+                        elseif ($item->categoria == 'Autos')
+                            $rangosAutos['0-30']++;
+                        else
+                            $rangosVarios['0-30']++;
                     } elseif ($dias <= 60) {
                         $rangos['31-60']++;
-                        if ($item->categoria == 'Oro') $rangosOro['31-60']++;
-                        elseif ($item->categoria == 'Autos') $rangosAutos['31-60']++;
-                        else $rangosVarios['31-60']++;
+                        if ($item->categoria == 'Oro')
+                            $rangosOro['31-60']++;
+                        elseif ($item->categoria == 'Autos')
+                            $rangosAutos['31-60']++;
+                        else
+                            $rangosVarios['31-60']++;
                     } elseif ($dias <= 90) {
                         $rangos['61-90']++;
-                        if ($item->categoria == 'Oro') $rangosOro['61-90']++;
-                        elseif ($item->categoria == 'Autos') $rangosAutos['61-90']++;
-                        else $rangosVarios['61-90']++;
+                        if ($item->categoria == 'Oro')
+                            $rangosOro['61-90']++;
+                        elseif ($item->categoria == 'Autos')
+                            $rangosAutos['61-90']++;
+                        else
+                            $rangosVarios['61-90']++;
                     } elseif ($dias <= 150) {
                         $rangos['91-150']++;
-                        if ($item->categoria == 'Oro') $rangosOro['91-150']++;
-                        elseif ($item->categoria == 'Autos') $rangosAutos['91-150']++;
-                        else $rangosVarios['91-150']++;
+                        if ($item->categoria == 'Oro')
+                            $rangosOro['91-150']++;
+                        elseif ($item->categoria == 'Autos')
+                            $rangosAutos['91-150']++;
+                        else
+                            $rangosVarios['91-150']++;
                     } else {
                         $rangos['150+']++;
-                        if ($item->categoria == 'Oro') $rangosOro['150+']++;
-                        elseif ($item->categoria == 'Autos') $rangosAutos['150+']++;
-                        else $rangosVarios['150+']++;
+                        if ($item->categoria == 'Oro')
+                            $rangosOro['150+']++;
+                        elseif ($item->categoria == 'Autos')
+                            $rangosAutos['150+']++;
+                        else
+                            $rangosVarios['150+']++;
                     }
 
                     // Top artículos
@@ -332,7 +365,7 @@ class InventarioPisoController extends Controller
                 $perdidasMerma += (float) $perdidasQuery->total_perdidas;
 
                 // ================= NUEVOS CÁLCULOS DE FLUJO (PISO DE VENTA) =================
-                
+
                 // 1. Inventario Inicial: Items que estaban en Piso de Venta (status 9) al inicio de la fecha seleccionada (usando histórico)
                 $invInicialQ = DB::connection($connectionName)->selectOne("
                     SELECT COALESCE(SUM(h.prestamo), 0) AS total
@@ -344,7 +377,7 @@ class InventarioPisoController extends Controller
                     ) h
                     WHERE h.rn = 1 AND h.cod_estatus_prenda = 9
                 ", [':fIni' => $fechaInicio]);
-                $globalInventarioInicial += (float)($invInicialQ->total ?? 0);
+                $globalInventarioInicial += (float) ($invInicialQ->total ?? 0);
 
                 // 2. Dotaciones (Transferencias/Sourcing y Compras Directas): Items que entraron a Piso de Venta sin contrato (cod_contrato IS NULL)
                 $dotacionesQ = DB::connection($connectionName)->selectOne("
@@ -369,13 +402,16 @@ class InventarioPisoController extends Controller
                         WHERE cod_estatus_prenda = 9 AND cod_contrato IS NULL AND p_venta BETWEEN :fIni3 AND :fFin3
                     ) as t
                 ", [
-                    ':fIni1' => $fechaInicio, ':fFin1' => $fechaFin,
-                    ':fIni2' => $fechaInicio, ':fFin2' => $fechaFin,
-                    ':fIni3' => $fechaInicio, ':fFin3' => $fechaFin
+                    ':fIni1' => $fechaInicio,
+                    ':fFin1' => $fechaFin,
+                    ':fIni2' => $fechaInicio,
+                    ':fFin2' => $fechaFin,
+                    ':fIni3' => $fechaInicio,
+                    ':fFin3' => $fechaFin
                 ]);
 
-                $sourcingVal = (float)($dotacionesQ->sourcing ?? 0);
-                $compraDirectaVal = (float)($dotacionesQ->compra_directa ?? 0);
+                $sourcingVal = (float) ($dotacionesQ->sourcing ?? 0);
+                $compraDirectaVal = (float) ($dotacionesQ->compra_directa ?? 0);
 
                 $globalDotacionesSourcing += $sourcingVal;
                 $globalDotacionesCompraDirecta += $compraDirectaVal;
@@ -392,11 +428,14 @@ class InventarioPisoController extends Controller
                         SELECT prestamo FROM autos WHERE cod_estatus_prenda = 9 AND cod_contrato IS NOT NULL AND p_venta BETWEEN :fIni3 AND :fFin3
                     ) as t
                 ", [
-                    ':fIni1' => $fechaInicio, ':fFin1' => $fechaFin,
-                    ':fIni2' => $fechaInicio, ':fFin2' => $fechaFin,
-                    ':fIni3' => $fechaInicio, ':fFin3' => $fechaFin
+                    ':fIni1' => $fechaInicio,
+                    ':fFin1' => $fechaFin,
+                    ':fIni2' => $fechaInicio,
+                    ':fFin2' => $fechaFin,
+                    ':fIni3' => $fechaInicio,
+                    ':fFin3' => $fechaFin
                 ]);
-                $globalDepositaria += (float)($depositariaQ->total ?? 0);
+                $globalDepositaria += (float) ($depositariaQ->total ?? 0);
 
                 // 4. Devolución de Crédito: Movimientos de tipo 23
                 $devolucionQ = DB::connection($connectionName)->selectOne("
@@ -404,13 +443,13 @@ class InventarioPisoController extends Controller
                     FROM movimientos mo
                     WHERE mo.cod_tipo_movimiento = 23 AND mo.f_cancela IS NULL AND mo.f_alta BETWEEN :fIni AND :fFin
                 ", [':fIni' => $fechaInicio, ':fFin' => $fechaFin]);
-                $globalDevolucion += (float)($devolucionQ->total ?? 0);
+                $globalDevolucion += (float) ($devolucionQ->total ?? 0);
 
                 // 5. Remate de Apartados Vencidos (estimado en 0 por defecto)
                 $globalRemate += 0;
 
                 // 6. Ventas (salida de piso): Ya obtenido en $ventasRes->total_ventas
-                $globalVentas += (float)$ventasRes->total_ventas;
+                $globalVentas += (float) $ventasRes->total_ventas;
 
                 // 7. Apartados (items que pasaron de piso a apartado status 4):
                 $apartadosQ = DB::connection($connectionName)->selectOne("
@@ -436,11 +475,14 @@ class InventarioPisoController extends Controller
                         WHERE ap.f_apartado BETWEEN :fIni3 AND :fFin3
                     ) as t
                 ", [
-                    ':fIni1' => $fechaInicio, ':fFin1' => $fechaFin,
-                    ':fIni2' => $fechaInicio, ':fFin2' => $fechaFin,
-                    ':fIni3' => $fechaInicio, ':fFin3' => $fechaFin
+                    ':fIni1' => $fechaInicio,
+                    ':fFin1' => $fechaFin,
+                    ':fIni2' => $fechaInicio,
+                    ':fFin2' => $fechaFin,
+                    ':fIni3' => $fechaInicio,
+                    ':fFin3' => $fechaFin
                 ]);
-                $globalApartado += (float)($apartadosQ->total ?? 0);
+                $globalApartado += (float) ($apartadosQ->total ?? 0);
 
                 // 8. Salidas (Mermas, Bajas, Siniestros, Robos):
                 $salidasQ = DB::connection($connectionName)->selectOne("
@@ -451,7 +493,7 @@ class InventarioPisoController extends Controller
                     INNER JOIN alhajas ar ON det.cod_prenda = ar.cod_alhaja
                     WHERE ms.motivo IN ('FUNDICION', 'MERMA', 'SINIESTRO', 'ROBO', 'BAJA') AND sal.f_salida BETWEEN :fIni AND :fFin
                 ", [':fIni' => $fechaInicio, ':fFin' => $fechaFin]);
-                $globalSalidas += (float)($salidasQ->total ?? 0);
+                $globalSalidas += (float) ($salidasQ->total ?? 0);
 
                 // 9. Traspasos:
                 $traspasosQ = DB::connection($connectionName)->selectOne("
@@ -462,7 +504,7 @@ class InventarioPisoController extends Controller
                     INNER JOIN alhajas ar ON det.cod_prenda = ar.cod_alhaja
                     WHERE ms.motivo = 'TRASPASO' AND sal.f_salida BETWEEN :fIni AND :fFin
                 ", [':fIni' => $fechaInicio, ':fFin' => $fechaFin]);
-                $globalTraspaso += (float)($traspasosQ->total ?? 0);
+                $globalTraspaso += (float) ($traspasosQ->total ?? 0);
 
                 // 10. Refrendos Extemporáneos (renovaciones de artículos que ya estaban en piso de venta):
                 $refExtQ = DB::connection($connectionName)->selectOne("
@@ -515,11 +557,14 @@ class InventarioPisoController extends Controller
                           AND va.p_venta <= mo.f_alta
                     ) AS t
                 ", [
-                    ':fIni1' => $fechaInicio, ':fFin1' => $fechaFin,
-                    ':fIni2' => $fechaInicio, ':fFin2' => $fechaFin,
-                    ':fIni3' => $fechaInicio, ':fFin3' => $fechaFin
+                    ':fIni1' => $fechaInicio,
+                    ':fFin1' => $fechaFin,
+                    ':fIni2' => $fechaInicio,
+                    ':fFin2' => $fechaFin,
+                    ':fIni3' => $fechaInicio,
+                    ':fFin3' => $fechaFin
                 ]);
-                $globalRefExt += (float)($refExtQ->total ?? 0);
+                $globalRefExt += (float) ($refExtQ->total ?? 0);
 
             } catch (\Exception $e) {
                 Log::error("Error inventario {$sucursal->nombre}: " . $e->getMessage());
@@ -585,7 +630,7 @@ class InventarioPisoController extends Controller
             'totalArticulosN' => $totalArticulosN,
             'antiguedadPromedioDias' => round($antiguedadPromedio, 1),
             'rotacionInventario' => round($rotacionInventario, 2),
-            
+
             // Nuevas métricas de flujo del Piso de Venta
             'inventarioInicial' => $globalInventarioInicial,
             'dotaciones' => $globalDotaciones,
@@ -649,11 +694,7 @@ class InventarioPisoController extends Controller
         $sucursalId = $request->input('sucursal_id');
 
         $sucursales = Sucursal::whereNotNull('id_valora_mas')->get();
-        if ($sucursalId) {
-            $sucursalesSeleccionadas = $sucursales->filter(fn($s) => (string)$s->id_valora_mas === (string)$sucursalId);
-        } else {
-            $sucursalesSeleccionadas = $sucursales;
-        }
+        $sucursalesSeleccionadas = $this->filterSucursalesByParam($sucursales, $sucursalId);
 
         $baseConfig = Config::get('database.connections.mysql');
         $rankingsMarcas = [];
@@ -703,8 +744,8 @@ class InventarioPisoController extends Controller
                     if (!isset($rankingsMarcas[$key])) {
                         $rankingsMarcas[$key] = ['marca' => $key, 'total' => 0, 'monto' => 0];
                     }
-                    $rankingsMarcas[$key]['total'] += (int)$row->total_movs;
-                    $rankingsMarcas[$key]['monto'] += (float)$row->monto;
+                    $rankingsMarcas[$key]['total'] += (int) $row->total_movs;
+                    $rankingsMarcas[$key]['monto'] += (float) $row->monto;
                 }
 
             } catch (\Exception $e) {
@@ -714,7 +755,9 @@ class InventarioPisoController extends Controller
         }
 
         // Ordenar y limitar al top 10
-        usort($rankingsMarcas, function($a, $b) { return $b['total'] <=> $a['total']; });
+        usort($rankingsMarcas, function ($a, $b) {
+            return $b['total'] <=> $a['total'];
+        });
         $rankingsMarcas = array_slice($rankingsMarcas, 0, 10);
 
         return response()->json($rankingsMarcas);
@@ -746,9 +789,7 @@ class InventarioPisoController extends Controller
         }
 
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
-        $sucursalesSeleccionadas = $sucursalId
-            ? $sucursales->filter(fn($s) => (string) $s->id_valora_mas === (string) $sucursalId)
-            : $sucursales;
+        $sucursalesSeleccionadas = $this->filterSucursalesByParam($sucursales, $sucursalId);
 
         $emptyResumen = [
             'total_salieron' => 0,
@@ -1066,7 +1107,8 @@ class InventarioPisoController extends Controller
         // Ordenar piezas: primero más recientes por fecha de salida, luego las que están en piso con más días
         usort($piezas, function ($a, $b) {
             $cmp = strcmp($b['fecha_salida'], $a['fecha_salida']);
-            if ($cmp !== 0) return $cmp;
+            if ($cmp !== 0)
+                return $cmp;
             return ($b['dias_vitrina'] ?? -1) <=> ($a['dias_vitrina'] ?? -1);
         });
 

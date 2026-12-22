@@ -94,18 +94,18 @@ class ControlCajaArqueosController extends Controller
                         'cod_caja' => $row->cod_caja,
                         'caja_nombre' => $row->caja_nombre ?: 'Caja ' . $row->cod_caja,
                         'fecha' => Carbon::parse($row->fecha)->toDateString(),
-                        'incio' => (float)$row->incio,
-                        'termino' => (float)$row->termino,
-                        'total_general' => (float)$row->total_general,
-                        'diferencia' => (float)$row->diferencia,
+                        'incio' => (float) $row->incio,
+                        'termino' => (float) $row->termino,
+                        'total_general' => (float) $row->total_general,
+                        'diferencia' => (float) $row->diferencia,
                         'f_cierre' => $row->f_cierre ? Carbon::parse($row->f_cierre)->toDateTimeString() : null,
                         'usuario_nombre' => $row->usuario_nombre ?: 'Sistema',
                         'usuario_valida_nombre' => $row->usuario_valida_nombre ?: 'N/A',
-                        'total_boveda' => (float)$row->total_boveda,
-                        'transferencias' => (float)$row->transferencias,
-                        'clip' => (float)$row->clip,
-                        'depositos' => (float)$row->depositos,
-                        'terminal' => (float)$row->terminal,
+                        'total_boveda' => (float) $row->total_boveda,
+                        'transferencias' => (float) $row->transferencias,
+                        'clip' => (float) $row->clip,
+                        'depositos' => (float) $row->depositos,
+                        'terminal' => (float) $row->terminal,
                         'sucursal_nombre' => $sucursal->nombre,
                         'id_valora_mas' => $sucursal->id_valora_mas
                     ];
@@ -146,18 +146,18 @@ class ControlCajaArqueosController extends Controller
                         'cod_caja' => $row->cod_caja,
                         'caja_nombre' => $row->caja_nombre ?: 'Caja ' . $row->cod_caja,
                         'fecha' => Carbon::parse($row->fecha)->toDateString(),
-                        'incio' => (float)$row->incio,
-                        'termino' => (float)$row->termino,
-                        'total_general' => (float)$row->total_general,
-                        'diferencia' => (float)$row->diferencia,
+                        'incio' => (float) $row->incio,
+                        'termino' => (float) $row->termino,
+                        'total_general' => (float) $row->total_general,
+                        'diferencia' => (float) $row->diferencia,
                         'f_cierre' => $row->f_cierre ? Carbon::parse($row->f_cierre)->toDateTimeString() : null,
                         'usuario_nombre' => $row->usuario_nombre ?: 'Sistema',
                         'usuario_valida_nombre' => $row->usuario_valida_nombre ?: 'N/A',
-                        'total_boveda' => (float)$row->total_boveda,
-                        'transferencias' => (float)$row->transferencias,
-                        'clip' => (float)$row->clip,
-                        'depositos' => (float)$row->depositos,
-                        'terminal' => (float)$row->terminal,
+                        'total_boveda' => (float) $row->total_boveda,
+                        'transferencias' => (float) $row->transferencias,
+                        'clip' => (float) $row->clip,
+                        'depositos' => (float) $row->depositos,
+                        'terminal' => (float) $row->terminal,
                         'sucursal_nombre' => $sucursal->nombre,
                         'id_valora_mas' => $sucursal->id_valora_mas
                     ];
@@ -169,10 +169,10 @@ class ControlCajaArqueosController extends Controller
         }
 
         // Sort combined results by f_cierre DESC
-        usort($cierres, function($a, $b) {
+        usort($cierres, function ($a, $b) {
             return strcmp($b['f_cierre'] ?? '', $a['f_cierre'] ?? '');
         });
-        usort($arqueos, function($a, $b) {
+        usort($arqueos, function ($a, $b) {
             return strcmp($b['f_cierre'] ?? '', $a['f_cierre'] ?? '');
         });
 
@@ -232,7 +232,7 @@ class ControlCajaArqueosController extends Controller
                 $datesBovedaData[$fecha] = [];
             }
             if (!isset($datesBovedaData[$fecha][$sucId])) {
-                $datesBovedaData[$fecha][$sucId] = (float)($row['total_boveda'] ?? 0);
+                $datesBovedaData[$fecha][$sucId] = (float) ($row['total_boveda'] ?? 0);
             }
         }
 
