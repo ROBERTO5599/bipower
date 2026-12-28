@@ -17,13 +17,13 @@ class OperacionesCarteraController extends Controller
         $regionales = PowerBIPermissionService::getRegionales();
         $regionalUserId = $request->input('regional_user_id');
         // Filtrar solo sucursales que existen y permitidas
-        $idsQueFuncionan = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19];
+        $idsQueFuncionan = PowerBIPermissionService::getActiveSvmDbIds();
         $permittedIds = PowerBIPermissionService::getPermittedSucursalIds(null, $regionalUserId);
         $sucursales = Sucursal::whereNotNull('id_valora_mas')
             ->whereIn('id_valora_mas', $idsQueFuncionan)
             ->whereIn('id_valora_mas', $permittedIds)
             ->get();
-        
+
         $fechaInicio = now()->startOfMonth()->toDateString();
         $fechaFin = now()->toDateString();
 
@@ -33,28 +33,28 @@ class OperacionesCarteraController extends Controller
     public function data(Request $request)
     {
         ini_set('max_execution_time', 120);
-        
+
         $fechaInicio = $request->input('fecha_inicio', now()->startOfMonth()->toDateString()) . ' 00:00:00';
         $fechaFinQuery = $request->input('fecha_fin', now()->toDateString()) . ' 23:59:59';
-        
+
         // Fecha de corte al cierre del mes anterior para calcular el inventario de depositaria base
         $corteMesAnterior = \Carbon\Carbon::parse($request->input('fecha_inicio', now()->startOfMonth()->toDateString()))
             ->subMonth()
             ->endOfMonth()
             ->toDateString() . ' 23:59:59';
-        
+
         $sucursalId = $request->input('sucursal_id');
         $regionalUserId = $request->input('regional_user_id');
-        
+
         // Filtrar solo sucursales que existen y permitidas
-        $idsQueFuncionan = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19];
+        $idsQueFuncionan = PowerBIPermissionService::getActiveSvmDbIds();
         $permittedIds = PowerBIPermissionService::getPermittedSucursalIds(null, $regionalUserId);
         $sucursales = Sucursal::whereNotNull('id_valora_mas')
             ->whereIn('id_valora_mas', $idsQueFuncionan)
             ->whereIn('id_valora_mas', $permittedIds)
             ->get();
 
-        if ($sucursalId && in_array((int)$sucursalId, $idsQueFuncionan)) {
+        if ($sucursalId && in_array((int) $sucursalId, $idsQueFuncionan)) {
             $sucursalesSeleccionadas = $sucursales->where('id_valora_mas', $sucursalId);
         } else {
             $sucursalesSeleccionadas = $sucursales;
@@ -223,9 +223,9 @@ class OperacionesCarteraController extends Controller
 
                 foreach ($empenosRes as $row) {
                     $cat = $row->categoria;
-                    $monto = (float)$row->monto;
-                    $contratos = (int)$row->contratos;
-                    $avaluo = (float)$row->avaluo;
+                    $monto = (float) $row->monto;
+                    $contratos = (int) $row->contratos;
+                    $avaluo = (float) $row->avaluo;
 
                     // Acumuladores globales
                     $data['empenos']['monto_total'] += $monto;
@@ -309,7 +309,7 @@ class OperacionesCarteraController extends Controller
                     ':fIni2' => $fechaInicio, ':fFin2' => $fechaFinQuery,
                     ':fIni3' => $fechaInicio, ':fFin3' => $fechaFinQuery
                 ]);
-                
+
                 $data['refrendos']['total'] += (int)($refrendosRes->total ?? 0);
                 $data['refrendos']['monto'] += (float)($refrendosRes->monto ?? 0);
                 */
@@ -375,13 +375,16 @@ class OperacionesCarteraController extends Controller
                           AND va.p_venta <= mo.f_alta
                     ) AS t
                 ", [
-                    ':fIni1' => $fechaInicio, ':fFin1' => $fechaFinQuery,
-                    ':fIni2' => $fechaInicio, ':fFin2' => $fechaFinQuery,
-                    ':fIni3' => $fechaInicio, ':fFin3' => $fechaFinQuery
+                    ':fIni1' => $fechaInicio,
+                    ':fFin1' => $fechaFinQuery,
+                    ':fIni2' => $fechaInicio,
+                    ':fFin2' => $fechaFinQuery,
+                    ':fIni3' => $fechaInicio,
+                    ':fFin3' => $fechaFinQuery
                 ]);
-                
-                $data['refrendos_extemporaneos']['total'] += (int)($refrendosExtemporaneos->total ?? 0);
-                $data['refrendos_extemporaneos']['monto'] += (float)($refrendosExtemporaneos->monto ?? 0);
+
+                $data['refrendos_extemporaneos']['total'] += (int) ($refrendosExtemporaneos->total ?? 0);
+                $data['refrendos_extemporaneos']['monto'] += (float) ($refrendosExtemporaneos->monto ?? 0);
 
                 // ============================================
                 // 2.2 ABONOS A CAPITAL (Movimiento 3)
@@ -416,11 +419,11 @@ class OperacionesCarteraController extends Controller
                     WHERE abono_capital > 0
                     GROUP BY categoria
                 ", [':fIni' => $fechaInicio, ':fFin' => $fechaFinQuery]);
-                
+
                 foreach ($abonosCapitalRes as $row) {
                     $cat = $row->categoria;
-                    $monto = (float)$row->monto;
-                    $contratos = (int)$row->contratos;
+                    $monto = (float) $row->monto;
+                    $contratos = (int) $row->contratos;
 
                     $data['abonos_capital']['total'] += $contratos;
                     $data['abonos_capital']['monto'] += $monto;
@@ -468,8 +471,8 @@ class OperacionesCarteraController extends Controller
 
                 foreach ($desempenosRes as $row) {
                     $cat = $row->categoria;
-                    $monto = (float)$row->monto;
-                    $contratos = (int)$row->contratos;
+                    $monto = (float) $row->monto;
+                    $contratos = (int) $row->contratos;
 
                     $data['desempenos']['total'] += $contratos;
                     $data['desempenos']['monto'] += $monto;
@@ -517,15 +520,18 @@ class OperacionesCarteraController extends Controller
                     ) AS t
                     GROUP BY categoria
                 ", [
-                    ':fIni1' => $fechaInicio, ':fFin1' => $fechaFinQuery,
-                    ':fIni2' => $fechaInicio, ':fFin2' => $fechaFinQuery,
-                    ':fIni3' => $fechaInicio, ':fFin3' => $fechaFinQuery
+                    ':fIni1' => $fechaInicio,
+                    ':fFin1' => $fechaFinQuery,
+                    ':fIni2' => $fechaInicio,
+                    ':fFin2' => $fechaFinQuery,
+                    ':fIni3' => $fechaInicio,
+                    ':fFin3' => $fechaFinQuery
                 ]);
 
                 foreach ($paseAlmonedaRes as $row) {
                     $cat = $row->categoria;
-                    $monto = (float)$row->monto;
-                    $contratos = (int)$row->contratos;
+                    $monto = (float) $row->monto;
+                    $contratos = (int) $row->contratos;
 
                     $data['pase_almoneda']['total'] += $contratos;
                     $data['pase_almoneda']['monto'] += $monto;
@@ -629,15 +635,18 @@ class OperacionesCarteraController extends Controller
                     ) AS t
                     GROUP BY t.tipo, t.categoria, t.estado_cartera
                 ", [
-                    ':f1' => $fechaFinQuery, ':fc1' => $fechaFinQuery,
-                    ':f2' => $fechaFinQuery, ':fc2' => $fechaFinQuery,
-                    ':f3' => $fechaFinQuery, ':fc3' => $fechaFinQuery
+                    ':f1' => $fechaFinQuery,
+                    ':fc1' => $fechaFinQuery,
+                    ':f2' => $fechaFinQuery,
+                    ':fc2' => $fechaFinQuery,
+                    ':f3' => $fechaFinQuery,
+                    ':fc3' => $fechaFinQuery
                 ]);
 
                 foreach ($inventarioResult as $inv) {
-                    $monto = (float)$inv->total_prestamo;
-                    $ops = (int)$inv->operaciones;
-                    
+                    $monto = (float) $inv->total_prestamo;
+                    $ops = (int) $inv->operaciones;
+
                     if ($inv->estado_cartera === 'Vigente') {
                         $data['cartera']['vigente'] += $monto;
                     } else {
@@ -687,12 +696,12 @@ class OperacionesCarteraController extends Controller
                       AND mo.f_alta BETWEEN :fIni AND :fFin
                       AND mo.cod_tipo_movimiento IN (2, 3, 4)
                 ", [
-                    ':fIni' => $fechaInicio, 
+                    ':fIni' => $fechaInicio,
                     ':fFin' => $fechaFinQuery
                 ]);
-                
-                $data['intereses']['cobrados'] += (float)($interesesQ->total_intereses ?? 0);
-                $data['intereses']['refrendo_desempeno'] += (float)($interesesQ->total_refrendo_desempeno ?? 0);
+
+                $data['intereses']['cobrados'] += (float) ($interesesQ->total_intereses ?? 0);
+                $data['intereses']['refrendo_desempeno'] += (float) ($interesesQ->total_refrendo_desempeno ?? 0);
 
                 // Inventario de Depositaria al cierre del mes anterior (para base de tasa real)
                 $depoMesAntQ = DB::connection($connectionName)->selectOne("
@@ -711,7 +720,7 @@ class OperacionesCarteraController extends Controller
                     WHERE t.rn = 1 AND t.cod_estatus_prenda IN (1, 2)
                 ", [':corteMesAnt' => $corteMesAnterior]);
 
-                $data['intereses']['depositaria_mes_anterior'] += (float)($depoMesAntQ->total_depositaria ?? 0);
+                $data['intereses']['depositaria_mes_anterior'] += (float) ($depoMesAntQ->total_depositaria ?? 0);
 
                 // ============================================
                 // 6. DÍAS DE MORA (distribución)
@@ -730,7 +739,7 @@ class OperacionesCarteraController extends Controller
                       AND con.cod_tipo_prenda IN (1, 2, 3)
                     GROUP BY rango_mora
                 ");
-                
+
                 $sucursalMora = [
                     '0_30' => 0,
                     '31_60' => 0,
@@ -739,9 +748,9 @@ class OperacionesCarteraController extends Controller
                 ];
                 foreach ($moraQ as $mora) {
                     if (isset($data['mora'][$mora->rango_mora])) {
-                        $data['mora'][$mora->rango_mora] += (float)$mora->monto;
+                        $data['mora'][$mora->rango_mora] += (float) $mora->monto;
                     }
-                    $sucursalMora[$mora->rango_mora] = (float)$mora->monto;
+                    $sucursalMora[$mora->rango_mora] = (float) $mora->monto;
                 }
                 $data['mora_detallado'][$sucursal->nombre] = $sucursalMora;
 
@@ -759,9 +768,9 @@ class OperacionesCarteraController extends Controller
                       AND con.f_cancelacion IS NULL
                       AND mo.f_alta BETWEEN :fIni AND :fFin
                 ", [':fIni' => $fechaInicio, ':fFin' => $fechaFinQuery]);
-                
-                $data['tiempos']['dias_empeno_desempeno'] += (int)($tiempoQ->sum_dias ?? 0);
-                $data['tiempos']['total_desempenos_con_dias'] += (int)($tiempoQ->count_dias ?? 0);
+
+                $data['tiempos']['dias_empeno_desempeno'] += (int) ($tiempoQ->sum_dias ?? 0);
+                $data['tiempos']['total_desempenos_con_dias'] += (int) ($tiempoQ->count_dias ?? 0);
 
                 // ============================================
                 // 8. RANKINGS DE ARTÍCULOS MÁS EMPEÑADOS
@@ -812,9 +821,12 @@ class OperacionesCarteraController extends Controller
                     GROUP BY cod_prenda, articulo
                     ORDER BY total_movs DESC
                 ", [
-                    ':fIni1' => $fechaInicio, ':fFin1' => $fechaFinQuery,
-                    ':fIni2' => $fechaInicio, ':fFin2' => $fechaFinQuery,
-                    ':fIni3' => $fechaInicio, ':fFin3' => $fechaFinQuery
+                    ':fIni1' => $fechaInicio,
+                    ':fFin1' => $fechaFinQuery,
+                    ':fIni2' => $fechaInicio,
+                    ':fFin2' => $fechaFinQuery,
+                    ':fIni3' => $fechaInicio,
+                    ':fFin3' => $fechaFinQuery
                 ]);
 
                 foreach ($topEmpQ as $emp) {
@@ -822,8 +834,8 @@ class OperacionesCarteraController extends Controller
                     if (!isset($rankingsEmpenados[$key])) {
                         $rankingsEmpenados[$key] = ['cod_prenda' => $emp->cod_prenda, 'articulo' => $key, 'total' => 0, 'monto' => 0];
                     }
-                    $rankingsEmpenados[$key]['total'] += (int)$emp->total_movs;
-                    $rankingsEmpenados[$key]['monto'] += (float)$emp->monto;
+                    $rankingsEmpenados[$key]['total'] += (int) $emp->total_movs;
+                    $rankingsEmpenados[$key]['monto'] += (float) $emp->monto;
                 }
 
                 // ============================================
@@ -875,9 +887,12 @@ class OperacionesCarteraController extends Controller
                     GROUP BY cod_prenda, articulo
                     ORDER BY total_movs DESC
                 ", [
-                    ':fIni1' => $fechaInicio, ':fFin1' => $fechaFinQuery,
-                    ':fIni2' => $fechaInicio, ':fFin2' => $fechaFinQuery,
-                    ':fIni3' => $fechaInicio, ':fFin3' => $fechaFinQuery
+                    ':fIni1' => $fechaInicio,
+                    ':fFin1' => $fechaFinQuery,
+                    ':fIni2' => $fechaInicio,
+                    ':fFin2' => $fechaFinQuery,
+                    ':fIni3' => $fechaInicio,
+                    ':fFin3' => $fechaFinQuery
                 ]);
 
                 foreach ($topDesQ as $des) {
@@ -885,8 +900,8 @@ class OperacionesCarteraController extends Controller
                     if (!isset($rankingsDesempenados[$key])) {
                         $rankingsDesempenados[$key] = ['cod_prenda' => $des->cod_prenda, 'articulo' => $key, 'total' => 0, 'monto' => 0];
                     }
-                    $rankingsDesempenados[$key]['total'] += (int)$des->total_movs;
-                    $rankingsDesempenados[$key]['monto'] += (float)$des->monto;
+                    $rankingsDesempenados[$key]['total'] += (int) $des->total_movs;
+                    $rankingsDesempenados[$key]['monto'] += (float) $des->monto;
                 }
 
                 // ============================================
@@ -938,9 +953,12 @@ class OperacionesCarteraController extends Controller
                     GROUP BY cod_prenda, articulo
                     ORDER BY total_movs DESC
                 ", [
-                    ':fIni1' => $fechaInicio, ':fFin1' => $fechaFinQuery,
-                    ':fIni2' => $fechaInicio, ':fFin2' => $fechaFinQuery,
-                    ':fIni3' => $fechaInicio, ':fFin3' => $fechaFinQuery
+                    ':fIni1' => $fechaInicio,
+                    ':fFin1' => $fechaFinQuery,
+                    ':fIni2' => $fechaInicio,
+                    ':fFin2' => $fechaFinQuery,
+                    ':fIni3' => $fechaInicio,
+                    ':fFin3' => $fechaFinQuery
                 ]);
 
                 foreach ($topRefQ as $ref) {
@@ -948,8 +966,8 @@ class OperacionesCarteraController extends Controller
                     if (!isset($rankingsRefrendados[$key])) {
                         $rankingsRefrendados[$key] = ['cod_prenda' => $ref->cod_prenda, 'articulo' => $key, 'total' => 0, 'monto' => 0];
                     }
-                    $rankingsRefrendados[$key]['total'] += (int)$ref->total_movs;
-                    $rankingsRefrendados[$key]['monto'] += (float)$ref->monto;
+                    $rankingsRefrendados[$key]['total'] += (int) $ref->total_movs;
+                    $rankingsRefrendados[$key]['monto'] += (float) $ref->monto;
                 }
 
             } catch (\Exception $e) {
@@ -959,39 +977,45 @@ class OperacionesCarteraController extends Controller
         }
 
         // Ordenar y limitar rankings a los top 5
-        usort($rankingsEmpenados, function($a, $b) { return $b['total'] <=> $a['total']; });
-        usort($rankingsDesempenados, function($a, $b) { return $b['total'] <=> $a['total']; });
-        usort($rankingsRefrendados, function($a, $b) { return $b['total'] <=> $a['total']; });
-        
+        usort($rankingsEmpenados, function ($a, $b) {
+            return $b['total'] <=> $a['total'];
+        });
+        usort($rankingsDesempenados, function ($a, $b) {
+            return $b['total'] <=> $a['total'];
+        });
+        usort($rankingsRefrendados, function ($a, $b) {
+            return $b['total'] <=> $a['total'];
+        });
+
         $data['rankings']['articulos_empenados'] = array_slice($rankingsEmpenados, 0, 5);
         $data['rankings']['articulos_desempenados'] = array_slice($rankingsDesempenados, 0, 5);
         $data['rankings']['articulos_refrendados'] = array_slice($rankingsRefrendados, 0, 5);
 
         // Promedios derivados
-        $data['empenos']['prestamo_promedio'] = $data['empenos']['total_contratos'] > 0 ? 
+        $data['empenos']['prestamo_promedio'] = $data['empenos']['total_contratos'] > 0 ?
             $data['empenos']['monto_total'] / $data['empenos']['total_contratos'] : 0;
-            
-        $data['empenos']['sobreavaluo_pct'] = $data['empenos']['avaluo_total'] > 0 ? 
+
+        $data['empenos']['sobreavaluo_pct'] = $data['empenos']['avaluo_total'] > 0 ?
             ($data['empenos']['monto_total'] / $data['empenos']['avaluo_total']) * 100 : 0;
 
-        $data['tiempos']['promedio_dias'] = $data['tiempos']['total_desempenos_con_dias'] > 0 ? 
+        $data['tiempos']['promedio_dias'] = $data['tiempos']['total_desempenos_con_dias'] > 0 ?
             round($data['tiempos']['dias_empeno_desempeno'] / $data['tiempos']['total_desempenos_con_dias'], 2) : 0;
 
         $carteraTotal = $data['cartera']['vigente'] + $data['cartera']['vencida'];
-        
+
         // Base de cálculo: Inventario de depositaria al cierre del mes anterior
-        $baseDepositaria = $data['intereses']['depositaria_mes_anterior'] > 0 
-            ? $data['intereses']['depositaria_mes_anterior'] 
+        $baseDepositaria = $data['intereses']['depositaria_mes_anterior'] > 0
+            ? $data['intereses']['depositaria_mes_anterior']
             : $carteraTotal;
 
         // Numerador: Suma de intereses de refrendo y desempeño
-        $interesesCalculo = $data['intereses']['refrendo_desempeno'] > 0 
-            ? $data['intereses']['refrendo_desempeno'] 
+        $interesesCalculo = $data['intereses']['refrendo_desempeno'] > 0
+            ? $data['intereses']['refrendo_desempeno']
             : $data['intereses']['cobrados'];
 
-        $tasaRealMensual = $baseDepositaria > 0 ? 
+        $tasaRealMensual = $baseDepositaria > 0 ?
             ($interesesCalculo / $baseDepositaria) * 100 : 0;
-            
+
         $data['intereses']['tasa_real_mensual_pct'] = round($tasaRealMensual, 2);
         $data['intereses']['tasa_real_anual_pct'] = round($tasaRealMensual * 12, 2);
 
@@ -1006,12 +1030,12 @@ class OperacionesCarteraController extends Controller
         $fechaFinQuery = $request->input('fecha_fin', now()->toDateString()) . ' 23:59:59';
         $sucursalId = $request->input('sucursal_id');
 
-        $idsQueFuncionan = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19];
+        $idsQueFuncionan = PowerBIPermissionService::getActiveSvmDbIds();
         $sucursales = Sucursal::whereNotNull('id_valora_mas')
             ->whereIn('id_valora_mas', $idsQueFuncionan)
             ->get();
 
-        if ($sucursalId && in_array((int)$sucursalId, $idsQueFuncionan)) {
+        if ($sucursalId && in_array((int) $sucursalId, $idsQueFuncionan)) {
             $sucursalesSeleccionadas = $sucursales->where('id_valora_mas', $sucursalId);
         } else {
             $sucursalesSeleccionadas = $sucursales;
@@ -1067,8 +1091,14 @@ class OperacionesCarteraController extends Controller
                     GROUP BY mar.marca
                     ORDER BY total_movs DESC
                 ", [
-                    ':codPrenda1' => $codPrenda, ':tipoMov1' => $tipoMovimiento, ':fIni1' => $fechaInicio, ':fFin1' => $fechaFinQuery,
-                    ':codPrenda2' => $codPrenda, ':tipoMov2' => $tipoMovimiento, ':fIni2' => $fechaInicio, ':fFin2' => $fechaFinQuery
+                    ':codPrenda1' => $codPrenda,
+                    ':tipoMov1' => $tipoMovimiento,
+                    ':fIni1' => $fechaInicio,
+                    ':fFin1' => $fechaFinQuery,
+                    ':codPrenda2' => $codPrenda,
+                    ':tipoMov2' => $tipoMovimiento,
+                    ':fIni2' => $fechaInicio,
+                    ':fFin2' => $fechaFinQuery
                 ]);
 
                 foreach ($topMarcasQ as $row) {
@@ -1076,8 +1106,8 @@ class OperacionesCarteraController extends Controller
                     if (!isset($rankingsMarcas[$key])) {
                         $rankingsMarcas[$key] = ['marca' => $key, 'total' => 0, 'monto' => 0];
                     }
-                    $rankingsMarcas[$key]['total'] += (int)$row->total_movs;
-                    $rankingsMarcas[$key]['monto'] += (float)$row->monto;
+                    $rankingsMarcas[$key]['total'] += (int) $row->total_movs;
+                    $rankingsMarcas[$key]['monto'] += (float) $row->monto;
                 }
 
             } catch (\Exception $e) {
@@ -1087,7 +1117,9 @@ class OperacionesCarteraController extends Controller
         }
 
         // Ordenar y limitar al top 10
-        usort($rankingsMarcas, function($a, $b) { return $b['total'] <=> $a['total']; });
+        usort($rankingsMarcas, function ($a, $b) {
+            return $b['total'] <=> $a['total'];
+        });
         $rankingsMarcas = array_slice($rankingsMarcas, 0, 10);
 
         return response()->json($rankingsMarcas);

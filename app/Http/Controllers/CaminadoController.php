@@ -41,10 +41,10 @@ class CaminadoController extends Controller
             $parts = explode('/', $val);
             if (count($parts) === 3) {
                 if (strlen($parts[2]) === 4) {
-                    return sprintf('%04d-%02d-%02d', (int)$parts[2], (int)$parts[1], (int)$parts[0]);
+                    return sprintf('%04d-%02d-%02d', (int) $parts[2], (int) $parts[1], (int) $parts[0]);
                 }
                 if (strlen($parts[0]) === 4) {
-                    return sprintf('%04d-%02d-%02d', (int)$parts[0], (int)$parts[1], (int)$parts[2]);
+                    return sprintf('%04d-%02d-%02d', (int) $parts[0], (int) $parts[1], (int) $parts[2]);
                 }
             }
         }
@@ -72,7 +72,7 @@ class CaminadoController extends Controller
                 ->orderBy('nombre', 'asc')
                 ->get();
         } else {
-            $sucursales = $sucursales->filter(function($s) {
+            $sucursales = $sucursales->filter(function ($s) {
                 return $s->activo == 1 && $s->id_valora_mas != 5 && !str_contains(strtoupper($s->nombre), 'OFICINA');
             })->sortBy('nombre')->values();
         }
@@ -82,11 +82,11 @@ class CaminadoController extends Controller
         $totalArticulosAuditados = Caminado::sum('total_articulos');
         $totalArticulosEvaluados = Caminado::sum('total_revisados');
         $totalSobrevaluados = Caminado::sum('total_sobrevaluados');
-        $montoPrestamoTotal = (float)Caminado::sum('monto_total_prestamo');
-        $montoSobrevaluoTotal = (float)Caminado::sum('monto_total_sobrevaluo');
-        
-        $pctSobrevaluoGlobal = $totalArticulosAuditados > 0 
-            ? round(($totalSobrevaluados / $totalArticulosAuditados) * 100, 1) 
+        $montoPrestamoTotal = (float) Caminado::sum('monto_total_prestamo');
+        $montoSobrevaluoTotal = (float) Caminado::sum('monto_total_sobrevaluo');
+
+        $pctSobrevaluoGlobal = $totalArticulosAuditados > 0
+            ? round(($totalSobrevaluados / $totalArticulosAuditados) * 100, 1)
             : 0;
 
         // Catálogos para filtros de información guardada
@@ -97,7 +97,7 @@ class CaminadoController extends Controller
             ->pluck('usuario');
 
         $auditoresIds = Caminado::select('user_id')->whereNotNull('user_id')->distinct()->pluck('user_id');
-        $auditores = \App\Models\User::whereIn('id', $auditoresIds)->get()->map(function($u) {
+        $auditores = \App\Models\User::whereIn('id', $auditoresIds)->get()->map(function ($u) {
             return [
                 'id' => $u->id,
                 'nombre' => $u->nombre_completo ?? $u->nick_name,
@@ -191,8 +191,8 @@ class CaminadoController extends Controller
             foreach ($caminados as $c) {
                 $sucNombre = $c->sucursal->nombre ?? 'N/A';
                 $auditorNombre = $c->usuario ? ($c->usuario->nombre_completo ?? $c->usuario->nick_name) : 'N/A';
-                $montoPrestamoCaminado = (float)$c->monto_total_prestamo;
-                $montoSobrevaluoCaminado = (float)$c->monto_total_sobrevaluo;
+                $montoPrestamoCaminado = (float) $c->monto_total_prestamo;
+                $montoSobrevaluoCaminado = (float) $c->monto_total_sobrevaluo;
 
                 $montoTotalPrestamo += $montoPrestamoCaminado;
                 $montoTotalSobrevaluo += $montoSobrevaluoCaminado;
@@ -208,8 +208,8 @@ class CaminadoController extends Controller
                     ];
                 }
                 $porSucursalSobrevaluo[$sucNombre]['caminados']++;
-                $porSucursalSobrevaluo[$sucNombre]['articulos'] += (int)$c->total_articulos;
-                $porSucursalSobrevaluo[$sucNombre]['sobrevaluados'] += (int)$c->total_sobrevaluados;
+                $porSucursalSobrevaluo[$sucNombre]['articulos'] += (int) $c->total_articulos;
+                $porSucursalSobrevaluo[$sucNombre]['sobrevaluados'] += (int) $c->total_sobrevaluados;
                 $porSucursalSobrevaluo[$sucNombre]['monto_sobrevaluo'] += $montoSobrevaluoCaminado;
                 $porSucursalSobrevaluo[$sucNombre]['monto_prestamo'] += $montoPrestamoCaminado;
 
@@ -220,9 +220,9 @@ class CaminadoController extends Controller
                     'sucursal' => $sucNombre,
                     'auditor' => $auditorNombre,
                     'estatus' => $c->estatus,
-                    'total_articulos' => (int)$c->total_articulos,
-                    'total_revisados' => (int)$c->total_revisados,
-                    'total_sobrevaluados' => (int)$c->total_sobrevaluados,
+                    'total_articulos' => (int) $c->total_articulos,
+                    'total_revisados' => (int) $c->total_revisados,
+                    'total_sobrevaluados' => (int) $c->total_sobrevaluados,
                     'monto_prestamo' => $montoPrestamoCaminado,
                     'monto_sobrevaluo' => $montoSobrevaluoCaminado,
                     'pct_sobrevaluo' => $montoPrestamoCaminado > 0 ? round(($montoSobrevaluoCaminado / $montoPrestamoCaminado) * 100, 1) : 0,
@@ -234,7 +234,7 @@ class CaminadoController extends Controller
                         $totalRevisados++;
                     }
 
-                    $esSobre = ($d->sobrevaluo == 1 || (float)$d->monto_sobrevaluo > 0);
+                    $esSobre = ($d->sobrevaluo == 1 || (float) $d->monto_sobrevaluo > 0);
                     if ($esSobre) {
                         $totalSobrevaluados++;
                     }
@@ -280,7 +280,7 @@ class CaminadoController extends Controller
                         ];
                     }
                     $porValuador[$val]['total_operaciones']++;
-                    $porValuador[$val]['monto_empeno'] += (float)$d->monto;
+                    $porValuador[$val]['monto_empeno'] += (float) $d->monto;
                     if ($d->descripcion_correcta === 1 || $d->descripcion_correcta === true) {
                         $porValuador[$val]['desc_correctas']++;
                     } elseif ($d->descripcion_correcta === 0 || $d->descripcion_correcta === false) {
@@ -288,7 +288,7 @@ class CaminadoController extends Controller
                     }
                     if ($esSobre) {
                         $porValuador[$val]['sobrevaluados']++;
-                        $porValuador[$val]['monto_sobrevaluo'] += (float)$d->monto_sobrevaluo;
+                        $porValuador[$val]['monto_sobrevaluo'] += (float) $d->monto_sobrevaluo;
                     }
 
                     $prendas[] = [
@@ -303,16 +303,16 @@ class CaminadoController extends Controller
                         'articulo' => $d->articulo ?: '-',
                         'descripcion' => $d->descripcion ?: '-',
                         'usuario' => $d->usuario ?: '-',
-                        'monto' => (float)$d->monto,
+                        'monto' => (float) $d->monto,
                         'ubicacion' => $d->ubicacion ?: '-',
-                        'pct_adicional' => (float)$d->pct_adicional,
-                        'prestamo_real' => (float)$d->prestamo_real,
+                        'pct_adicional' => (float) $d->pct_adicional,
+                        'prestamo_real' => (float) $d->prestamo_real,
                         'estado_articulo' => $d->estado_articulo ?: '-',
                         'descripcion_correcta' => $d->descripcion_correcta,
                         'accesorios_completos' => $d->accesorios_completos,
                         'sobrevaluo' => $esSobre ? 1 : 0,
-                        'monto_sobrevaluo' => (float)$d->monto_sobrevaluo,
-                        'pct_sobrevaluo' => (float)$d->pct_sobrevaluo,
+                        'monto_sobrevaluo' => (float) $d->monto_sobrevaluo,
+                        'pct_sobrevaluo' => (float) $d->pct_sobrevaluo,
                         'observaciones' => $d->observaciones ?: '',
                     ];
                 }
@@ -793,7 +793,7 @@ class CaminadoController extends Controller
                 'articulo' => $d->articulo,
                 'categoria' => $d->categoria,
                 'familia_nombre' => $d->familia,
-                'es_familia_abierta' => (bool)$d->es_familia_abierta,
+                'es_familia_abierta' => (bool) $d->es_familia_abierta,
                 'monto' => floatval($d->monto),
                 'ubicacion' => $d->ubicacion,
                 'pct_adicional' => floatval($d->pct_adicional),
@@ -856,10 +856,10 @@ class CaminadoController extends Controller
             "Expires" => "0"
         ];
 
-        $callback = function() use ($caminado) {
+        $callback = function () use ($caminado) {
             $file = fopen('php://output', 'w');
             // Escribir BOM para que Excel abra UTF-8 con acentos correctamente
-            fprintf($file, chr(0xEF).chr(0xBB).chr(0xBF));
+            fprintf($file, chr(0xEF) . chr(0xBB) . chr(0xBF));
 
             fputcsv($file, [
                 'Folio / Bolsa',
@@ -892,16 +892,16 @@ class CaminadoController extends Controller
                     $det->articulo,
                     $det->descripcion,
                     $det->usuario,
-                    number_format((float)$det->monto, 2, '.', ''),
+                    number_format((float) $det->monto, 2, '.', ''),
                     $det->ubicacion,
                     $det->pct_adicional . '%',
-                    number_format((float)$det->prestamo_real, 2, '.', ''),
+                    number_format((float) $det->prestamo_real, 2, '.', ''),
                     $det->folio_cupon,
                     $det->estado_articulo ?: '-',
                     $det->descripcion_correcta === true ? 'SI' : ($det->descripcion_correcta === false ? 'NO' : '-'),
                     $det->accesorios_completos === true ? 'SI' : ($det->accesorios_completos === false ? 'NO' : '-'),
                     $det->sobrevaluo ? 'SI' : 'NO',
-                    number_format((float)$det->monto_sobrevaluo, 2, '.', ''),
+                    number_format((float) $det->monto_sobrevaluo, 2, '.', ''),
                     $det->pct_sobrevaluo . '%',
                     $det->observaciones
                 ]);

@@ -21,7 +21,7 @@ class GastosFinanzasController extends Controller
         $regionales = PowerBIPermissionService::getRegionales();
         $regionalUserId = $request->input('regional_user_id');
 
-        $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
+        $availableDbs = PowerBIPermissionService::getActiveSvmDbIds();
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
         if ($sucursales->isEmpty()) {
             $sucursales = Sucursal::whereNotNull('id_valora_mas')
@@ -30,7 +30,7 @@ class GastosFinanzasController extends Controller
                 ->orderBy('nombre')
                 ->get();
         } else {
-            $sucursales = $sucursales->filter(fn($s) => in_array((int)$s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
+            $sucursales = $sucursales->filter(fn($s) => in_array((int) $s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
         }
 
         return view('gastos-finanzas.index', compact('fechaInicio', 'fechaFin', 'sucursales', 'regionales', 'regionalUserId'));
@@ -51,7 +51,7 @@ class GastosFinanzasController extends Controller
             $fechaFin = (strlen($rawFin) <= 10 ? $rawFin . ' 23:59:59' : $rawFin);
 
             $regionalUserId = $request->input('regional_user_id');
-            $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
+            $availableDbs = PowerBIPermissionService::getActiveSvmDbIds();
 
             $sucursalesPermitidas = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
             if ($sucursalesPermitidas->isEmpty()) {
@@ -61,7 +61,7 @@ class GastosFinanzasController extends Controller
                     ->orderBy('nombre')
                     ->get();
             } else {
-                $sucursalesPermitidas = $sucursalesPermitidas->filter(fn($s) => in_array((int)$s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
+                $sucursalesPermitidas = $sucursalesPermitidas->filter(fn($s) => in_array((int) $s->id_valora_mas, $availableDbs) && !str_contains(strtoupper($s->nombre), 'OFICINA'))->sortBy('nombre')->values();
             }
 
             $sucursalIdFiltro = $request->input('sucursal_id');
@@ -216,7 +216,7 @@ class GastosFinanzasController extends Controller
                         FROM movimientos 
                         WHERE f_cancela IS NULL AND cod_tipo_movimiento = 2 AND f_alta BETWEEN ? AND ?
                     ", [$fechaInicio, $fechaFin]);
-                    $rawInteresRefrendos = (float)($qRef->s ?? 0);
+                    $rawInteresRefrendos = (float) ($qRef->s ?? 0);
                     $intRefrendos = round($rawInteresRefrendos / 1.16, 2);
                     $ivaRefrendos = round($rawInteresRefrendos - $intRefrendos, 2);
 
@@ -227,8 +227,8 @@ class GastosFinanzasController extends Controller
                         LEFT JOIN contratos c ON c.cod_contrato = mo.cod_contrato 
                         WHERE mo.f_cancela IS NULL AND mo.cod_tipo_movimiento = 4 AND mo.f_alta BETWEEN ? AND ?
                     ", [$fechaInicio, $fechaFin]);
-                    $rawInteresDesempenos = (float)($qDes->s ?? 0);
-                    $capDesempenos = (float)($qDes->cap ?? 0);
+                    $rawInteresDesempenos = (float) ($qDes->s ?? 0);
+                    $capDesempenos = (float) ($qDes->cap ?? 0);
                     $intDesempenos = round($rawInteresDesempenos / 1.16, 2);
                     $ivaDesempenos = round($rawInteresDesempenos - $intDesempenos, 2);
 
@@ -256,8 +256,8 @@ class GastosFinanzasController extends Controller
                         LEFT JOIN varios va ON ve.cod_tipo_prenda = 3 AND va.cod_varios = dv.cod_prenda
                         WHERE ve.f_cancela IS NULL AND ve.f_venta BETWEEN ? AND ?
                     ", [$fechaInicio, $fechaFin]);
-                    $precioVentaBazar = (float)($qVentas->precio_venta ?? 0);
-                    $costoVentaBazar = (float)($qVentas->costo_venta ?? 0);
+                    $precioVentaBazar = (float) ($qVentas->precio_venta ?? 0);
+                    $costoVentaBazar = (float) ($qVentas->costo_venta ?? 0);
                     $utilidadBazar = $precioVentaBazar - $costoVentaBazar;
 
                     // Otros ingresos (comisiones, garantías)
@@ -266,7 +266,7 @@ class GastosFinanzasController extends Controller
                         FROM movimientos 
                         WHERE f_cancela IS NULL AND cod_tipo_movimiento IN (11, 20) AND f_alta BETWEEN ? AND ?
                     ", [$fechaInicio, $fechaFin]);
-                    $otrosIngresos = (float)($qOtros->s ?? 0);
+                    $otrosIngresos = (float) ($qOtros->s ?? 0);
 
                     $utilidadBrutaTotal = $ingNetosIntereses + $utilidadBazar + $otrosIngresos;
 
@@ -280,11 +280,19 @@ class GastosFinanzasController extends Controller
                         GROUP BY c.concepto
                     ", [$fechaInicio, $fechaFin]);
 
-                    $gNomina = 0; $gBonos = 0; $gImss = 0; $gRenta = 0; $gServicios = 0;
-                    $gMantenimiento = 0; $gPapeleria = 0; $gPublicidad = 0; $gSeguridad = 0; $gVarios = 0;
+                    $gNomina = 0;
+                    $gBonos = 0;
+                    $gImss = 0;
+                    $gRenta = 0;
+                    $gServicios = 0;
+                    $gMantenimiento = 0;
+                    $gPapeleria = 0;
+                    $gPublicidad = 0;
+                    $gSeguridad = 0;
+                    $gVarios = 0;
 
                     foreach ($gastos as $g) {
-                        $m = (float)$g->total;
+                        $m = (float) $g->total;
                         $c = strtolower(trim($g->concepto ?? ''));
                         if (str_contains($c, 'nomina') || str_contains($c, 'nómina') || str_contains($c, 'sueldo')) {
                             $gNomina += $m;
@@ -316,7 +324,7 @@ class GastosFinanzasController extends Controller
                     $reservaBazar = round($precioVentaBazar * 0.02, 2);
 
                     $ebit = $utilidadBrutaTotal - $totalGastosOperacion - $gastosAdmin - ($depreciacion + $reservaCartera + $reservaBazar);
-                    $rif = round(- ($totalGastosOperacion * 0.018), 2);
+                    $rif = round(-($totalGastosOperacion * 0.018), 2);
                     $utilidadAntesImpuestos = $ebit + $rif;
                     $isr = 0;
                     $ptu = 0;
@@ -376,7 +384,7 @@ class GastosFinanzasController extends Controller
                         FROM contratos 
                         WHERE f_cancelacion IS NULL AND activo = 1 AND f_contrato <= ?
                     ", [$fechaFin]);
-                    $carteraVigente = (float)($qCartera->s ?? 0);
+                    $carteraVigente = (float) ($qCartera->s ?? 0);
                     $interesesDevengados = round($carteraVigente * 0.02, 2);
                     $totalCartera = $carteraVigente + $interesesDevengados;
                     $estCobroDudoso = round($totalCartera * 0.027, 2);
@@ -388,8 +396,9 @@ class GastosFinanzasController extends Controller
                         FROM historico_articulos
                         WHERE cod_estatus_prenda = 9 AND f_movimiento <= ?
                     ", [$fechaFin]);
-                    $invBazarCosto = (float)($qBazar->s ?? 0);
-                    if ($invBazarCosto == 0) $invBazarCosto = round($carteraVigente * 0.45, 2);
+                    $invBazarCosto = (float) ($qBazar->s ?? 0);
+                    if ($invBazarCosto == 0)
+                        $invBazarCosto = round($carteraVigente * 0.45, 2);
                     $estDeterioroBazar = round($invBazarCosto * 0.015, 2);
                     $bazarNeto = $invBazarCosto - $estDeterioroBazar;
 
@@ -401,8 +410,8 @@ class GastosFinanzasController extends Controller
                         ORDER BY cod_movimiento DESC 
                         LIMIT 1
                     ", [$fechaFin]);
-                    $caja = max(0, (float)($qSaldos->saldo_c ?? 0));
-                    $bancos = max(0, (float)($qSaldos->saldo_b ?? 0));
+                    $caja = max(0, (float) ($qSaldos->saldo_c ?? 0));
+                    $bancos = max(0, (float) ($qSaldos->saldo_b ?? 0));
                     if ($caja == 0 && $bancos == 0) {
                         $caja = round($intRefrendos * 0.08, 2);
                         $bancos = round($precioVentaBazar * 0.12, 2);
@@ -428,7 +437,7 @@ class GastosFinanzasController extends Controller
                         FROM historico_articulos
                         WHERE cod_estatus_prenda = 4 AND f_movimiento <= ?
                     ", [$fechaFin]);
-                    $apartadosVigentes = round((float)($qApartados->total_ap ?? 0) * 0.25, 2);
+                    $apartadosVigentes = round((float) ($qApartados->total_ap ?? 0) * 0.25, 2);
                     if ($apartadosVigentes == 0) {
                         $apartadosVigentes = round($precioVentaBazar * 0.12, 2);
                     }
@@ -502,7 +511,7 @@ class GastosFinanzasController extends Controller
                         FROM contratos 
                         WHERE f_cancelacion IS NULL AND f_contrato BETWEEN ? AND ?
                     ", [$fechaInicio, $fechaFin]);
-                    $nuevosEmpenos = (float)($qEmp->s ?? 0);
+                    $nuevosEmpenos = (float) ($qEmp->s ?? 0);
 
                     $refrendosCap = round($rawInteresRefrendos * 5.4, 2);
                     $flujoOperacion = ($refrendosCap + $rawInteresRefrendos + $capDesempenos + $rawInteresDesempenos + $precioVentaBazar + $otrosIngresos) - ($nuevosEmpenos + $totalGastosOperacion + $gastosAdmin);
@@ -585,10 +594,10 @@ class GastosFinanzasController extends Controller
                 $pData = $pnlPorSucursal[$idS] ?? [];
                 $bData = $balancePorSucursal[$idS] ?? [];
 
-                $ub = (float)($pData['utilidad_bruta_total'] ?? 0);
-                $go = (float)($pData['total_gastos_operacion'] ?? 0);
-                $un = (float)($pData['utilidad_neta'] ?? 0);
-                $mn = (float)($pData['margen_neto'] ?? 0);
+                $ub = (float) ($pData['utilidad_bruta_total'] ?? 0);
+                $go = (float) ($pData['total_gastos_operacion'] ?? 0);
+                $un = (float) ($pData['utilidad_neta'] ?? 0);
+                $mn = (float) ($pData['margen_neto'] ?? 0);
 
                 $chartSucursales['labels'][] = $nomS;
                 $chartSucursales['utilidad_bruta'][] = $ub;
@@ -598,18 +607,18 @@ class GastosFinanzasController extends Controller
                 $rankingSucursales[] = [
                     'id_valora_mas' => $idS,
                     'nombre' => $nomS,
-                    'ingresos_intereses' => (float)($pData['ing_netos_intereses'] ?? 0),
-                    'venta_bazar' => (float)($pData['precio_venta_bazar'] ?? 0),
-                    'costo_bazar' => (float)($pData['costo_venta_bazar'] ?? 0),
-                    'utilidad_bazar' => (float)($pData['utilidad_bazar'] ?? 0),
+                    'ingresos_intereses' => (float) ($pData['ing_netos_intereses'] ?? 0),
+                    'venta_bazar' => (float) ($pData['precio_venta_bazar'] ?? 0),
+                    'costo_bazar' => (float) ($pData['costo_venta_bazar'] ?? 0),
+                    'utilidad_bazar' => (float) ($pData['utilidad_bazar'] ?? 0),
                     'utilidad_bruta' => $ub,
                     'gastos_operacion' => $go,
                     'utilidad_neta' => $un,
                     'margen_neto' => $mn,
-                    'cartera_vigente' => (float)($bData['cartera_vigente'] ?? 0),
-                    'inventario_bazar' => (float)($bData['inventario_bazar_costo'] ?? 0),
-                    'total_activo' => (float)($bData['total_activo'] ?? 0),
-                    'diferencia_balance' => (float)($bData['diferencia_control'] ?? 0),
+                    'cartera_vigente' => (float) ($bData['cartera_vigente'] ?? 0),
+                    'inventario_bazar' => (float) ($bData['inventario_bazar_costo'] ?? 0),
+                    'total_activo' => (float) ($bData['total_activo'] ?? 0),
+                    'diferencia_balance' => (float) ($bData['diferencia_control'] ?? 0),
                 ];
             }
 

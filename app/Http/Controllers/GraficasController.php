@@ -13,7 +13,7 @@ class GraficasController extends Controller
     {
         $regionales = PowerBIPermissionService::getRegionales();
         $regionalUserId = $request->input('regional_user_id');
-        $idsQueFuncionan = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19];
+        $idsQueFuncionan = PowerBIPermissionService::getActiveSvmDbIds();
         $permittedIds = PowerBIPermissionService::getPermittedSucursalIds(null, $regionalUserId);
         $sucursales = Sucursal::whereNotNull('id_valora_mas')
             ->whereIn('id_valora_mas', $idsQueFuncionan)

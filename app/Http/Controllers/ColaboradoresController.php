@@ -22,7 +22,7 @@ class ColaboradoresController extends Controller
         $regionales = PowerBIPermissionService::getRegionales();
         $regionalUserId = $request->input('regional_user_id');
 
-        $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
+        $availableDbs = PowerBIPermissionService::getActiveSvmDbIds();
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
         if ($sucursales->isEmpty() && auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') {
             $sucursales = Sucursal::whereNotNull('id_valora_mas')
@@ -61,7 +61,7 @@ class ColaboradoresController extends Controller
         $fechaFin = (strlen($rawFin) <= 10 ? $rawFin . ' 23:59:59' : $rawFin);
 
         $regionalUserId = $request->input('regional_user_id');
-        $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
+        $availableDbs = PowerBIPermissionService::getActiveSvmDbIds();
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
         if ($sucursales->isEmpty() && auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin') {
             $sucursales = Sucursal::whereNotNull('id_valora_mas')

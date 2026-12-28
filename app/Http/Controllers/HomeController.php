@@ -22,7 +22,7 @@ class HomeController extends Controller
         }
         $regionales = PowerBIPermissionService::getRegionales();
         $regionalUserId = $request ? $request->input('regional_user_id') : null;
-        $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
+        $availableDbs = PowerBIPermissionService::getActiveSvmDbIds();
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
         if ($sucursales->isEmpty()) {
             $sucursales = Sucursal::whereNotNull('id_valora_mas')
@@ -61,7 +61,7 @@ class HomeController extends Controller
             ]);
         }
 
-        $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
+        $availableDbs = PowerBIPermissionService::getActiveSvmDbIds();
 
         foreach ($sucursales as $sucursal) {
             $suffix = $sucursal->id_valora_mas;
@@ -250,7 +250,7 @@ class HomeController extends Controller
         });
 
         // Available branches with actual active databases
-        $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
+        $availableDbs = PowerBIPermissionService::getActiveSvmDbIds();
         $filtered = $sucursales->filter(function($s) use ($availableDbs) {
             return in_array((int)$s->id_valora_mas, $availableDbs);
         });
@@ -339,7 +339,7 @@ class HomeController extends Controller
                 $rangoFechas = $carbonFecha->format('d/m/Y');
             }
 
-            $availableDbs = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
+            $availableDbs = PowerBIPermissionService::getActiveSvmDbIds();
             $permittedIds = PowerBIPermissionService::getPermittedSucursalIds();
             if (empty($permittedIds)) {
                 $permittedIds = $availableDbs;

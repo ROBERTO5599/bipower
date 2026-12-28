@@ -247,7 +247,7 @@
 								<!-- Lista de sucursales con checkboxes -->
 								<div class="overflow-auto" id="sucursales-checkboxes-list" style="max-height: 240px;">
 									@php
-										$availableIdsView = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24];
+										$availableIdsView = \App\Services\PowerBIPermissionService::getActiveSvmDbIds();
 										$branchesToRender = (!empty($sucursalesList) && count($sucursalesList) > 0)
 											? $sucursalesList
 											: ((!empty($sucursales) && count($sucursales) > 0)

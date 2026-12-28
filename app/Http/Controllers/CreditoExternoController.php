@@ -139,44 +139,44 @@ class CreditoExternoController extends Controller
 
         $zonasDefinidas = [
             [
-                'id'          => 7,
-                'alias'       => 'Gapos',
-                'subtitulo'   => 'GAPOS VM',
-                'color'       => '#4f46e5',
+                'id' => 7,
+                'alias' => 'Gapos',
+                'subtitulo' => 'GAPOS VM',
+                'color' => '#4f46e5',
                 'bg_gradient' => 'linear-gradient(135deg, #ffffff 0%, #f5f3ff 100%)',
-                'bg_icon'     => 'rgba(79, 70, 229, 0.12)',
-                'border'      => '#818cf8',
-                'icon'        => 'bi-building',
+                'bg_icon' => 'rgba(79, 70, 229, 0.12)',
+                'border' => '#818cf8',
+                'icon' => 'bi-building',
             ],
             [
-                'id'          => 4,
-                'alias'       => 'Manuel',
-                'subtitulo'   => 'José Manuel G.P.',
-                'color'       => '#0284c7',
+                'id' => 4,
+                'alias' => 'Manuel',
+                'subtitulo' => 'José Manuel G.P.',
+                'color' => '#0284c7',
                 'bg_gradient' => 'linear-gradient(135deg, #ffffff 0%, #f0f9ff 100%)',
-                'bg_icon'     => 'rgba(2, 132, 199, 0.12)',
-                'border'      => '#38bdf8',
-                'icon'        => 'bi-person-badge',
+                'bg_icon' => 'rgba(2, 132, 199, 0.12)',
+                'border' => '#38bdf8',
+                'icon' => 'bi-person-badge',
             ],
             [
-                'id'          => 1,
-                'alias'       => 'Héctor',
-                'subtitulo'   => 'Héctor Eduardo G.P.',
-                'color'       => '#059669',
+                'id' => 1,
+                'alias' => 'Héctor',
+                'subtitulo' => 'Héctor Eduardo G.P.',
+                'color' => '#059669',
                 'bg_gradient' => 'linear-gradient(135deg, #ffffff 0%, #ecfdf5 100%)',
-                'bg_icon'     => 'rgba(5, 150, 105, 0.12)',
-                'border'      => '#34d399',
-                'icon'        => 'bi-person-badge',
+                'bg_icon' => 'rgba(5, 150, 105, 0.12)',
+                'border' => '#34d399',
+                'icon' => 'bi-person-badge',
             ],
             [
-                'id'          => 6,
-                'alias'       => 'Yeni',
-                'subtitulo'   => 'Yeni Posadas N.',
-                'color'       => '#d97706',
+                'id' => 6,
+                'alias' => 'Yeni',
+                'subtitulo' => 'Yeni Posadas N.',
+                'color' => '#d97706',
                 'bg_gradient' => 'linear-gradient(135deg, #ffffff 0%, #fffbeb 100%)',
-                'bg_icon'     => 'rgba(217, 119, 6, 0.12)',
-                'border'      => '#fbbf24',
-                'icon'        => 'bi-person-badge',
+                'bg_icon' => 'rgba(217, 119, 6, 0.12)',
+                'border' => '#fbbf24',
+                'icon' => 'bi-person-badge',
             ],
         ];
 
@@ -202,18 +202,18 @@ class CreditoExternoController extends Controller
             $pct = $granTotalMontoGlobal > 0 ? round(($montoZona / $granTotalMontoGlobal) * 100, 1) : 0;
 
             $kpisZonas[] = array_merge($z, [
-                'total_monto'    => $montoZona,
+                'total_monto' => $montoZona,
                 'total_creditos' => $creditosZona,
-                'porcentaje'     => $pct,
+                'porcentaje' => $pct,
             ]);
         }
 
         $kpiTotalGeneral = [
-            'total_monto'            => $granTotalMontoGlobal,
-            'total_creditos'         => $granTotalCreditosGlobal,
-            'ticket_promedio'        => $granTotalCreditosGlobal > 0 ? round($granTotalMontoGlobal / $granTotalCreditosGlobal, 2) : 0,
-            'total_historico_monto'  => $totalHistoricoMonto,
-            'total_historico_creds'  => $totalHistoricoCreditos,
+            'total_monto' => $granTotalMontoGlobal,
+            'total_creditos' => $granTotalCreditosGlobal,
+            'ticket_promedio' => $granTotalCreditosGlobal > 0 ? round($granTotalMontoGlobal / $granTotalCreditosGlobal, 2) : 0,
+            'total_historico_monto' => $totalHistoricoMonto,
+            'total_historico_creds' => $totalHistoricoCreditos,
         ];
 
         // ========================================================
@@ -268,10 +268,10 @@ class CreditoExternoController extends Controller
             $s = trim($request->input('search'));
             $query->where(function ($q) use ($s) {
                 $q->where('colaborador_nombre', 'LIKE', "%{$s}%")
-                  ->orWhere('comprador', 'LIKE', "%{$s}%")
-                  ->orWhere('articulo', 'LIKE', "%{$s}%")
-                  ->orWhere('articulo_id', 'LIKE', "%{$s}%")
-                  ->orWhere('id', 'LIKE', "%{$s}%");
+                    ->orWhere('comprador', 'LIKE', "%{$s}%")
+                    ->orWhere('articulo', 'LIKE', "%{$s}%")
+                    ->orWhere('articulo_id', 'LIKE', "%{$s}%")
+                    ->orWhere('id', 'LIKE', "%{$s}%");
             });
         }
 
@@ -294,11 +294,11 @@ class CreditoExternoController extends Controller
             $monto = (float) $items->sum('monto_credito');
             $venta = (float) $items->sum('precio_venta');
             return [
-                'nombre'      => $nombre ?: 'Sin especificar',
-                'total'       => $cant,
+                'nombre' => $nombre ?: 'Sin especificar',
+                'total' => $cant,
                 'monto_total' => $monto,
                 'venta_total' => $venta,
-                'promedio'    => $cant > 0 ? round($monto / $cant, 2) : 0,
+                'promedio' => $cant > 0 ? round($monto / $cant, 2) : 0,
             ];
         })->sortByDesc('total')->values();
 
@@ -310,8 +310,8 @@ class CreditoExternoController extends Controller
             $cant = $items->count();
             $monto = (float) $items->sum('monto_credito');
             return [
-                'sucursal'    => $sucursal,
-                'total'       => $cant,
+                'sucursal' => $sucursal,
+                'total' => $cant,
                 'monto_total' => $monto,
             ];
         })->sortByDesc('monto_total')->values();
@@ -323,21 +323,21 @@ class CreditoExternoController extends Controller
             return $item->plazo ?: ($item->forma_pago ?: 'No especificado');
         })->map(function ($items, $plazo) {
             return [
-                'plazo'       => $plazo,
-                'total'       => $items->count(),
+                'plazo' => $plazo,
+                'total' => $items->count(),
                 'monto_total' => (float) $items->sum('monto_credito'),
             ];
         })->sortByDesc('monto_total')->values();
 
         // Zonas del filtro actual
         $zonasRanking = $creditos->groupBy(function ($item) {
-            return $item->sucursal && $item->sucursal->razonSocial 
-                ? $item->sucursal->razonSocial->nombre 
+            return $item->sucursal && $item->sucursal->razonSocial
+                ? $item->sucursal->razonSocial->nombre
                 : 'Sin Zona';
         })->map(function ($items, $zName) {
             return [
-                'zona'        => $zName,
-                'total'       => $items->count(),
+                'zona' => $zName,
+                'total' => $items->count(),
                 'monto_total' => (float) $items->sum('monto_credito'),
             ];
         })->sortByDesc('monto_total')->values();
@@ -346,7 +346,13 @@ class CreditoExternoController extends Controller
         // 4. EVOLUCIÓN TEMPORAL DÍA A DÍA (Días en español)
         // ========================================================
         $diasEspanol = [
-            'Mon' => 'Lun', 'Tue' => 'Mar', 'Wed' => 'Mié', 'Thu' => 'Jue', 'Fri' => 'Vie', 'Sat' => 'Sáb', 'Sun' => 'Dom'
+            'Mon' => 'Lun',
+            'Tue' => 'Mar',
+            'Wed' => 'Mié',
+            'Thu' => 'Jue',
+            'Fri' => 'Vie',
+            'Sat' => 'Sáb',
+            'Sun' => 'Dom'
         ];
 
         $evolucionDiaria = [];
@@ -417,47 +423,47 @@ class CreditoExternoController extends Controller
             $hasEvidencia = !empty($item->evidencia_path);
 
             return [
-                'id'                 => $item->id,
-                'created_at'         => $item->created_at ? $item->created_at->format('Y-m-d H:i') : '',
-                'fecha_formato'      => $item->created_at ? $item->created_at->format('d/m/Y') : '',
-                'sucursal'           => $sucNombre,
-                'zona'               => $zonaNombre,
-                'colaborador'        => $item->colaborador_nombre ?: 'Sin especificar',
-                'comprador'          => $item->comprador ?: 'Sin nombre',
-                'articulo_id'        => $item->articulo_id ?: '-',
-                'articulo'           => $item->articulo ?: 'Sin descripción',
-                'precio_prestamo'    => (float) $item->precio_prestamo,
-                'precio_venta'       => (float) $item->precio_venta,
-                'monto_credito'      => (float) $item->monto_credito,
-                'plazo'              => $item->plazo ?: ($item->forma_pago ?: '-'),
-                'metodo_pago'        => $item->metodo_pago ?: 'Tarjeta',
-                'has_evidencia'      => $hasEvidencia,
-                'evidencia_url'      => route('credito-externo.evidencia', $item->id),
-                'observaciones'      => $item->observaciones ?: '',
-                'estado'             => $item->estado ?: 'activo',
+                'id' => $item->id,
+                'created_at' => $item->created_at ? $item->created_at->format('Y-m-d H:i') : '',
+                'fecha_formato' => $item->created_at ? $item->created_at->format('d/m/Y') : '',
+                'sucursal' => $sucNombre,
+                'zona' => $zonaNombre,
+                'colaborador' => $item->colaborador_nombre ?: 'Sin especificar',
+                'comprador' => $item->comprador ?: 'Sin nombre',
+                'articulo_id' => $item->articulo_id ?: '-',
+                'articulo' => $item->articulo ?: 'Sin descripción',
+                'precio_prestamo' => (float) $item->precio_prestamo,
+                'precio_venta' => (float) $item->precio_venta,
+                'monto_credito' => (float) $item->monto_credito,
+                'plazo' => $item->plazo ?: ($item->forma_pago ?: '-'),
+                'metodo_pago' => $item->metodo_pago ?: 'Tarjeta',
+                'has_evidencia' => $hasEvidencia,
+                'evidencia_url' => route('credito-externo.evidencia', $item->id),
+                'observaciones' => $item->observaciones ?: '',
+                'estado' => $item->estado ?: 'activo',
             ];
         })->values();
 
         return response()->json([
-            'kpis_zonas'           => $kpisZonas,
-            'kpi_total_general'    => $kpiTotalGeneral,
-            'metricas_periodo'     => [
-                'total_creditos'        => $totalCreditos,
-                'monto_total'           => $montoTotal,
-                'ticket_promedio'       => $ticketPromedio,
-                'precio_venta_total'    => $precioVentaTotal,
+            'kpis_zonas' => $kpisZonas,
+            'kpi_total_general' => $kpiTotalGeneral,
+            'metricas_periodo' => [
+                'total_creditos' => $totalCreditos,
+                'monto_total' => $montoTotal,
+                'ticket_promedio' => $ticketPromedio,
+                'precio_venta_total' => $precioVentaTotal,
                 'precio_prestamo_total' => $precioPrestamoTotal,
                 'diferencia_financiera' => $diferenciaFinanciera,
-                'margen_porcentaje'     => $margenPorcentaje,
-                'top_colaborador'       => $topColaborador,
-                'top_sucursal'          => $topSucursal,
+                'margen_porcentaje' => $margenPorcentaje,
+                'top_colaborador' => $topColaborador,
+                'top_sucursal' => $topSucursal,
             ],
-            'evolucion_diaria'     => array_values($evolucionDiaria),
-            'ranking_sucursales'   => $sucursalesRanking->values()->take(10),
-            'ranking_colaboradores'=> $colaboradoresRanking->values()->take(10),
-            'ranking_plazos'       => $plazosRanking->values(),
-            'ranking_zonas'        => $zonasRanking->values(),
-            'creditos'             => $itemsTabla,
+            'evolucion_diaria' => array_values($evolucionDiaria),
+            'ranking_sucursales' => $sucursalesRanking->values()->take(10),
+            'ranking_colaboradores' => $colaboradoresRanking->values()->take(10),
+            'ranking_plazos' => $plazosRanking->values(),
+            'ranking_zonas' => $zonasRanking->values(),
+            'creditos' => $itemsTabla,
         ]);
     }
 

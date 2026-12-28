@@ -23,7 +23,7 @@ class PowerBIPermissionService
             ->toArray();
 
         return User::whereIn('id', $assignedUserIds)
-            ->orWhereHas('roles', function($q) {
+            ->orWhereHas('roles', function ($q) {
                 $q->where('nombre', 'PBI Regional')->orWhere('roles.id', 78);
             })
             ->orderBy('nombre')
@@ -62,6 +62,55 @@ class PowerBIPermissionService
         }
 
         return $user->getPbiPermittedSucursales($regionalUserIdFilter);
+    }
+
+    /**
+     * Obtiene dinámicamente los id_valora_mas de las sucursales SVM (no MYSONDA)
+     * que están activas y tienen su base de datos sistema_prendario_{id} en el servidor.
+     *
+     * @return array<int>
+     */
+    public static function getActiveSvmDbIds(): array
+    {
+        static $cachedIds = null;
+        if ($cachedIds !== null) {
+            return $cachedIds;
+        }
+
+        try {
+            $schemas = \Illuminate\Support\Facades\DB::select(
+                "SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME LIKE 'sistema_prendario_%'"
+            );
+            $existingDbIds = [];
+            foreach ($schemas as $row) {
+                $suffix = str_replace('sistema_prendario_', '', (string) $row->SCHEMA_NAME);
+                if (ctype_digit($suffix)) {
+                    $existingDbIds[(int) $suffix] = true;
+                }
+            }
+
+            $svmIds = Sucursal::whereNotNull('id_valora_mas')
+                ->where('activo', 1)
+                ->whereRaw("UPPER(TRIM(COALESCE(descripcion, ''))) != 'MYSONDA'")
+                ->whereRaw("UPPER(TRIM(COALESCE(nombre, ''))) NOT LIKE '%OFICINA%'")
+                ->pluck('id_valora_mas')
+                ->map(fn($id) => (int) $id)
+                ->filter(fn($id) => isset($existingDbIds[$id]))
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            if (!empty($svmIds)) {
+                $cachedIds = $svmIds;
+                return $cachedIds;
+            }
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('No se pudieron detectar dinámicamente las BDs SVM: ' . $e->getMessage());
+        }
+
+        $cachedIds = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19, 22, 24, 25];
+        return $cachedIds;
     }
 
     /**

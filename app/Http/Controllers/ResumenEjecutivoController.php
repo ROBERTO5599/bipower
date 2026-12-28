@@ -17,7 +17,7 @@ class ResumenEjecutivoController extends Controller
         $regionales = PowerBIPermissionService::getRegionales();
         $regionalUserId = $request->input('regional_user_id');
         // MODIFICACIÓN: Filtrar solo sucursales que existen y permitidas
-        $idsQueFuncionan = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19];
+        $idsQueFuncionan = PowerBIPermissionService::getActiveSvmDbIds();
         $permittedIds = PowerBIPermissionService::getPermittedSucursalIds(null, $regionalUserId);
         $sucursales = Sucursal::whereNotNull('id_valora_mas')
             ->whereIn('id_valora_mas', $idsQueFuncionan)
@@ -30,7 +30,7 @@ class ResumenEjecutivoController extends Controller
         return view('resumen-ejecutivo.index', compact('fechaInicio', 'fechaFin', 'sucursales', 'regionales', 'regionalUserId'));
     }
 
-   
+
     public function data(Request $request)
     {
         $fechaInicio = $request->input('fecha_inicio', now()->startOfMonth()->toDateString()) . ' 00:00:00';
@@ -40,17 +40,17 @@ class ResumenEjecutivoController extends Controller
 
         $regionalUserId = $request->input('regional_user_id');
         // MODIFICACIÓN: IDs de sucursales que existen y permitidas
-        $idsQueFuncionan = [2, 4, 6, 8, 10, 11, 13, 15, 16, 17, 18, 19];
+        $idsQueFuncionan = PowerBIPermissionService::getActiveSvmDbIds();
         $permittedIds = PowerBIPermissionService::getPermittedSucursalIds(null, $regionalUserId);
-        
+
         $sucursales = Sucursal::whereNotNull('id_valora_mas')
             ->whereIn('id_valora_mas', $idsQueFuncionan)
             ->whereIn('id_valora_mas', $permittedIds)
             ->get();
-        
+
         $sucursalId = $request->input('sucursal_id');
 
-        if ($sucursalId && in_array((int)$sucursalId, $idsQueFuncionan)) {
+        if ($sucursalId && in_array((int) $sucursalId, $idsQueFuncionan)) {
             $sucursalesSeleccionadas = $sucursales->where('id_valora_mas', $sucursalId);
         } else {
             $sucursalesSeleccionadas = $sucursales;
@@ -139,7 +139,7 @@ class ResumenEjecutivoController extends Controller
         $abonoCapitalGlobal = 0;
         $engancheCreditoGlobal = 0;
         $abonoCreditoGlobal = 0;
-        $liquidacionCreditoGlobal = 0; 
+        $liquidacionCreditoGlobal = 0;
         $certificadoConfianzaGlobal = 0;
         $utilidadCreditosGlobal = 0;
 
@@ -215,40 +215,50 @@ class ResumenEjecutivoController extends Controller
                     $config['database'] = $dbName;
                     Config::set("database.connections.{$connectionName}", $config);
                     DB::purge($connectionName);
-                
-                // Timeline chart
-                // Estructura final del gráfico de tendencia mensual (Timeline)
-                $timelineLabels = [];
-                $timelineIngresos = [];
-                $timelineUtilidades = [];
-                $timelineFlujo = [];
 
-                $mesesNombres = [
-                    1 => 'Ene', 2 => 'Feb', 3 => 'Mar', 4 => 'Abr', 5 => 'May', 6 => 'Jun',
-                    7 => 'Jul', 8 => 'Ago', 9 => 'Sep', 10 => 'Oct', 11 => 'Nov', 12 => 'Dic'
-                ];
+                    // Timeline chart
+                    // Estructura final del gráfico de tendencia mensual (Timeline)
+                    $timelineLabels = [];
+                    $timelineIngresos = [];
+                    $timelineUtilidades = [];
+                    $timelineFlujo = [];
 
-                foreach ($mesesTimeline as $m) {
-                    $parts = explode('-', $m);
-                    $yearShort = substr($parts[0], 2);
-                    $monthName = $mesesNombres[(int)$parts[1]];
-                    $timelineLabels[] = "{$monthName} {$yearShort}";
+                    $mesesNombres = [
+                        1 => 'Ene',
+                        2 => 'Feb',
+                        3 => 'Mar',
+                        4 => 'Abr',
+                        5 => 'May',
+                        6 => 'Jun',
+                        7 => 'Jul',
+                        8 => 'Ago',
+                        9 => 'Sep',
+                        10 => 'Oct',
+                        11 => 'Nov',
+                        12 => 'Dic'
+                    ];
 
-                    $ing = $globalTimelineData[$m]['ingresos'];
-                    $egr = $globalTimelineData[$m]['egresos'];
-                    $util = $ing - $egr; // Utilidad Neta / Flujo Neto
+                    foreach ($mesesTimeline as $m) {
+                        $parts = explode('-', $m);
+                        $yearShort = substr($parts[0], 2);
+                        $monthName = $mesesNombres[(int) $parts[1]];
+                        $timelineLabels[] = "{$monthName} {$yearShort}";
 
-                    $timelineIngresos[] = $ing;
-                    $timelineUtilidades[] = $util;
-                    $timelineFlujo[] = $util;
-                }
+                        $ing = $globalTimelineData[$m]['ingresos'];
+                        $egr = $globalTimelineData[$m]['egresos'];
+                        $util = $ing - $egr; // Utilidad Neta / Flujo Neto
 
-                $chartTimeline = [
-                    'labels' => $timelineLabels,
-                    'ingresos' => $timelineIngresos,
-                    'utilidades' => $timelineUtilidades,
-                    'flujo' => $timelineFlujo
-                ];
+                        $timelineIngresos[] = $ing;
+                        $timelineUtilidades[] = $util;
+                        $timelineFlujo[] = $util;
+                    }
+
+                    $chartTimeline = [
+                        'labels' => $timelineLabels,
+                        'ingresos' => $timelineIngresos,
+                        'utilidades' => $timelineUtilidades,
+                        'flujo' => $timelineFlujo
+                    ];
                 } else {
                     throw new \Exception("Base MySQL configuration not found.");
                 }
@@ -373,7 +383,8 @@ class ResumenEjecutivoController extends Controller
                     AND mo.f_alta BETWEEN :fechaDel AND :fechaAlSig
                     AND mo.cod_tipo_movimiento IN (2, 3, 4)
                 ", [
-                    ':fechaDel' => $fechaInicio, ':fechaAlSig' => $fechaFinSiguiente
+                    ':fechaDel' => $fechaInicio,
+                    ':fechaAlSig' => $fechaFinSiguiente
                 ]);
 
                 $b_intereses = (float) ($interesesResult->total_intereses ?? 0);
@@ -508,8 +519,8 @@ class ResumenEjecutivoController extends Controller
                 $b_empenosAutos = 0;
 
                 foreach ($empenosTableroResult as $row) {
-                    $val = (float)$row->total_avance;
-                    $cnt = (int)$row->contratos;
+                    $val = (float) $row->total_avance;
+                    $cnt = (int) $row->contratos;
                     $b_empenosContratos += $cnt;
                     $b_empenosPrestamo += $val;
 
@@ -543,7 +554,7 @@ class ResumenEjecutivoController extends Controller
                       AND sal.f_salida >= :fechaDel
                       AND sal.f_salida < :fechaAlSig
                 ", [
-                    ':fechaDel' => $fechaInicio, 
+                    ':fechaDel' => $fechaInicio,
                     ':fechaAlSig' => $fechaFinSiguiente
                 ]);
                 $b_fundicion = (float) ($fundicionResult->total_prestamo ?? 0);
@@ -614,12 +625,14 @@ class ResumenEjecutivoController extends Controller
                     ) AS t
                     GROUP BY tipo_venta, categoria
                 ", [
-                    'f1_1' => $fechaInicio, 'f2_1' => $fechaFinSiguiente,
-                    'f1_2' => $fechaInicio, 'f2_2' => $fechaFinSiguiente,
+                    'f1_1' => $fechaInicio,
+                    'f2_1' => $fechaFinSiguiente,
+                    'f1_2' => $fechaInicio,
+                    'f2_2' => $fechaFinSiguiente,
                 ]);
 
                 foreach ($ventasTableroResult as $row) {
-                    $val = (float)$row->total_avance;
+                    $val = (float) $row->total_avance;
                     if ($row->categoria === 'ORO') {
                         $b_ventasOro += $val;
                     } elseif ($row->categoria === 'PLATA') {
@@ -803,13 +816,20 @@ class ResumenEjecutivoController extends Controller
                 ";
 
                 $ventasRegistros = DB::connection($connectionName)->select($ventasDetalleQuery, [
-                    $fechaInicio, $fechaFinSiguiente,
-                    $fechaInicio, $fechaFinSiguiente,
-                    $fechaInicio, $fechaFinSiguiente,
-                    $fechaInicio, $fechaFinSiguiente,
-                    $fechaInicio, $fechaFinSiguiente,
-                    $fechaInicio, $fechaFinSiguiente,
-                    $fechaInicio, $fechaFinSiguiente
+                    $fechaInicio,
+                    $fechaFinSiguiente,
+                    $fechaInicio,
+                    $fechaFinSiguiente,
+                    $fechaInicio,
+                    $fechaFinSiguiente,
+                    $fechaInicio,
+                    $fechaFinSiguiente,
+                    $fechaInicio,
+                    $fechaFinSiguiente,
+                    $fechaInicio,
+                    $fechaFinSiguiente,
+                    $fechaInicio,
+                    $fechaFinSiguiente
                 ]);
 
                 $b_ventasTotales = 0;
@@ -821,7 +841,7 @@ class ResumenEjecutivoController extends Controller
                     $vtaReal = (float) $registro->venta10;
                     $prestamo = (float) $registro->prestamo;
                     $utilidadItem = $vtaReal - $prestamo;
-                    
+
                     $b_ventasTotales += $vtaReal;
                     $b_prestamoVentasTotal += $prestamo;
                     $b_utilidadVenta += $utilidadItem;
@@ -834,7 +854,7 @@ class ResumenEjecutivoController extends Controller
                 // ============================================
                 // 15.2 UTILIDAD DE CRÉDITO (CORREGIDO)
                 // ============================================
-               $utilidadCreditosResult = DB::connection($connectionName)->selectOne("
+                $utilidadCreditosResult = DB::connection($connectionName)->selectOne("
                     SELECT COALESCE(SUM(op.monto_total - cap.prestamo), 0) AS total_utilidad_creditos
                     FROM movimientos mo
                     INNER JOIN creditos op ON op.cod_credito = mo.cod_contrato
@@ -852,9 +872,9 @@ class ResumenEjecutivoController extends Controller
                 // ============================================
                 // 16. INGRESOS TOTALES (CORREGIDO)
                 // ============================================
-                $b_ingresos = $b_ventas + $b_apartadosLiquidados + $b_abonoApartado + $b_abonoCapital + 
-                              $b_intereses + $b_desempenos + $b_engancheCredito + $b_abonoCredito + 
-                              $b_liquidacionCredito + $b_certificadoConfianza;
+                $b_ingresos = $b_ventas + $b_apartadosLiquidados + $b_abonoApartado + $b_abonoCapital +
+                    $b_intereses + $b_desempenos + $b_engancheCredito + $b_abonoCredito +
+                    $b_liquidacionCredito + $b_certificadoConfianza;
 
                 $b_ingresosVentasIntereses = $b_ventasTotales + $b_intereses;
 
@@ -862,7 +882,7 @@ class ResumenEjecutivoController extends Controller
                 // 17. UTILIDAD BRUTA (FÓRMULA ACTUALIZADA)
                 // ============================================
                 $b_utilidadBruta = $b_utilidadVenta + $b_intereses + $b_utilidadCreditos + $b_certificadoConfianza;
-                
+
                 if ($b_utilidadBruta < 0 && $b_ingresos > 0) {
                     Log::warning("UTILIDAD BRUTA NEGATIVA DETECTADA en {$sucursal->nombre}", [
                         'ingresos' => $b_ingresos,
@@ -941,7 +961,7 @@ class ResumenEjecutivoController extends Controller
                 $abonoCapitalGlobal += $b_abonoCapital;
                 $engancheCreditoGlobal += $b_engancheCredito;
                 $abonoCreditoGlobal += $b_abonoCredito;
-                $liquidacionCreditoGlobal += $b_liquidacionCredito; 
+                $liquidacionCreditoGlobal += $b_liquidacionCredito;
                 $certificadoConfianzaGlobal += $b_certificadoConfianza;
                 $utilidadCreditosGlobal += $b_utilidadCreditos;
 
@@ -1195,70 +1215,70 @@ class ResumenEjecutivoController extends Controller
                 foreach ($tGastos as $row) {
                     $key = sprintf("%04d-%02d", $row->anio, $row->mes);
                     if (isset($branchTimeline[$key])) {
-                        $branchTimeline[$key]['egresos'] += (float)$row->total;
+                        $branchTimeline[$key]['egresos'] += (float) $row->total;
                     }
                 }
 
                 foreach ($tEmpenos as $row) {
                     $key = sprintf("%04d-%02d", $row->anio, $row->mes);
                     if (isset($branchTimeline[$key])) {
-                        $branchTimeline[$key]['egresos'] += (float)$row->total;
+                        $branchTimeline[$key]['egresos'] += (float) $row->total;
                     }
                 }
 
                 foreach ($tVentas as $row) {
                     $key = sprintf("%04d-%02d", $row->anio, $row->mes);
                     if (isset($branchTimeline[$key])) {
-                        $branchTimeline[$key]['ingresos'] += (float)$row->total;
+                        $branchTimeline[$key]['ingresos'] += (float) $row->total;
                     }
                 }
 
                 foreach ($tApartadosLiquidados as $row) {
                     $key = sprintf("%04d-%02d", $row->anio, $row->mes);
                     if (isset($branchTimeline[$key])) {
-                        $branchTimeline[$key]['ingresos'] += (float)$row->total;
+                        $branchTimeline[$key]['ingresos'] += (float) $row->total;
                     }
                 }
 
                 foreach ($tAbonoApartado as $row) {
                     $key = sprintf("%04d-%02d", $row->anio, $row->mes);
                     if (isset($branchTimeline[$key])) {
-                        $branchTimeline[$key]['ingresos'] += (float)$row->total;
+                        $branchTimeline[$key]['ingresos'] += (float) $row->total;
                     }
                 }
 
                 foreach ($tAbonoCapital as $row) {
                     $key = sprintf("%04d-%02d", $row->anio, $row->mes);
                     if (isset($branchTimeline[$key])) {
-                        $branchTimeline[$key]['ingresos'] += (float)$row->total;
+                        $branchTimeline[$key]['ingresos'] += (float) $row->total;
                     }
                 }
 
                 foreach ($tIntereses as $row) {
                     $key = sprintf("%04d-%02d", $row->anio, $row->mes);
                     if (isset($branchTimeline[$key])) {
-                        $branchTimeline[$key]['ingresos'] += (float)$row->total;
+                        $branchTimeline[$key]['ingresos'] += (float) $row->total;
                     }
                 }
 
                 foreach ($tDesempenos as $row) {
                     $key = sprintf("%04d-%02d", $row->anio, $row->mes);
                     if (isset($branchTimeline[$key])) {
-                        $branchTimeline[$key]['ingresos'] += (float)$row->total;
+                        $branchTimeline[$key]['ingresos'] += (float) $row->total;
                     }
                 }
 
                 foreach ($tCreditos as $row) {
                     $key = sprintf("%04d-%02d", $row->anio, $row->mes);
                     if (isset($branchTimeline[$key])) {
-                        $branchTimeline[$key]['ingresos'] += (float)$row->total_enganche + (float)$row->total_abono + (float)$row->total_liquidacion;
+                        $branchTimeline[$key]['ingresos'] += (float) $row->total_enganche + (float) $row->total_abono + (float) $row->total_liquidacion;
                     }
                 }
 
                 foreach ($tCertificados as $row) {
                     $key = sprintf("%04d-%02d", $row->anio, $row->mes);
                     if (isset($branchTimeline[$key])) {
-                        $branchTimeline[$key]['ingresos'] += (float)$row->total;
+                        $branchTimeline[$key]['ingresos'] += (float) $row->total;
                     }
                 }
 

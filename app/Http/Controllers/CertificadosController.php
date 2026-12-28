@@ -27,7 +27,7 @@ class CertificadosController extends Controller
     {
         $fechaInicio = $request->input('fecha_inicio', now()->startOfMonth()->toDateString()) . ' 00:00:00';
         $fechaFin = $request->input('fecha_fin', now()->toDateString()) . ' 23:59:59';
-        
+
         $regionalUserId = $request->input('regional_user_id');
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
         $sucursalId = $request->input('sucursal_id');
@@ -40,10 +40,10 @@ class CertificadosController extends Controller
         $totalCertificados = 0;
         $montoCobrado = 0;
         $certificadosUtilizados = 0;
-        
+
         // Ventas globales
         $totalVentas = 0;
-        
+
         $dias15 = 0;
         $dias30 = 0;
         $diasOtros = 0;
@@ -59,7 +59,7 @@ class CertificadosController extends Controller
             '2' => 'Autos',
             '3' => 'Varios'
         ];
-        
+
         $topFamiliasMap = [];
         $topClientesMap = [];
 
@@ -80,7 +80,7 @@ class CertificadosController extends Controller
                     INNER JOIN ventas ve ON ve.cod_venta = dv.cod_venta
                     WHERE ve.f_cancela IS NULL AND ve.f_venta BETWEEN ? AND ?
                 ", [$fechaInicio, $fechaFin]);
-                
+
                 $totalVentas += (int) $ventasTot->total;
 
                 // 2. Certificados (Garantías)
@@ -106,7 +106,7 @@ class CertificadosController extends Controller
                     $monto = (float) $g->monto_garantia;
                     $totalCertificados++;
                     $montoCobrado += $monto;
-                    
+
                     $sucCant++;
                     $sucMonto += $monto;
 
@@ -125,7 +125,7 @@ class CertificadosController extends Controller
                     // Familia map
                     $famId = $g->cod_tipo_prenda ?? '3';
                     $famNombre = $familias[$famId] ?? 'Varios';
-                    
+
                     if (!isset($topFamiliasMap[$famNombre])) {
                         $topFamiliasMap[$famNombre] = ['cantidad' => 0, 'monto' => 0];
                     }
@@ -154,7 +154,7 @@ class CertificadosController extends Controller
         $ventasConCertificadoPct = $totalVentas > 0 ? ($totalCertificados / $totalVentas) * 100 : 0;
         $certificadosNoUtilizados = $totalCertificados - $certificadosUtilizados;
         $tasaUsoPct = $totalCertificados > 0 ? ($certificadosUtilizados / $totalCertificados) * 100 : 0;
-        
+
         $chartDistribucionPlazo = [
             'labels' => ['15 días', '30 días', 'Otros plazos'],
             'data' => [$dias15, $dias30, $diasOtros]
@@ -165,7 +165,7 @@ class CertificadosController extends Controller
         foreach ($topFamiliasMap as $fam => $dataM) {
             $topFamiliasResult[] = [
                 'familia' => $fam,
-                'sucursal' => 'Global', 
+                'sucursal' => 'Global',
                 'cantidad' => $dataM['cantidad'],
                 'monto' => $dataM['monto']
             ];

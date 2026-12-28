@@ -32,15 +32,15 @@ class InventarioCreditoController extends Controller
         $sucursalId = $request->input('sucursal_id');
         $regionalUserId = $request->input('regional_user_id');
         $sucursales = PowerBIPermissionService::getPermittedSucursales(null, $regionalUserId);
-        
+
         if ($sucursalId) {
-            $sucursalesSeleccionadas = $sucursales->filter(fn($s) => (string)$s->id_valora_mas === (string)$sucursalId);
+            $sucursalesSeleccionadas = $sucursales->filter(fn($s) => (string) $s->id_valora_mas === (string) $sucursalId);
         } else {
             $sucursalesSeleccionadas = $sucursales;
         }
 
         $baseConfig = Config::get('database.connections.mysql');
-        
+
         // Variables acumuladoras
         $totalInventarioInicialGlobal = 0;
         $totalEngancheGlobal = 0;
@@ -55,7 +55,10 @@ class InventarioCreditoController extends Controller
         $count30 = 0;
         $count60 = 0;
         $count90 = 0;
-        $r0_30 = 0; $r31_60 = 0; $r61_90 = 0; $r90_plus = 0;
+        $r0_30 = 0;
+        $r31_60 = 0;
+        $r61_90 = 0;
+        $r90_plus = 0;
 
         foreach ($sucursalesSeleccionadas as $sucursal) {
             $dbName = 'sistema_prendario_' . $sucursal->id_valora_mas;
@@ -87,7 +90,7 @@ class InventarioCreditoController extends Controller
                     ) h
                     WHERE h.rn = 1 AND h.cod_estatus_prenda IN (11, 12)
                 ", [':fIni' => $fechaInicio]);
-                
+
                 $inventarioSucursal = (float) ($inventarioActual->total_prestamo ?? 0);
                 $totalInventarioInicialGlobal += $inventarioSucursal;
                 $totalArticulos += (int) ($inventarioActual->cantidad ?? 0);
@@ -102,7 +105,7 @@ class InventarioCreditoController extends Controller
                       AND mo.cod_estatus IN (1, 2)
                       AND mo.f_alta BETWEEN :fechaDel AND :fechaAlSig
                 ", [':fechaDel' => $fechaInicio, ':fechaAlSig' => $fechaFinSiguiente]);
-                
+
                 $totalEngancheGlobal += (float) ($enganche->total_enganche ?? 0);
                 Log::info("ENGANCHE tipo19 - {$sucursal->nombre}: " . ($enganche->total_enganche ?? 0));
 
@@ -115,7 +118,7 @@ class InventarioCreditoController extends Controller
                       AND mo.cod_estatus IN (1, 2)
                       AND mo.f_alta BETWEEN :fechaDel AND :fechaAlSig
                 ", [':fechaDel' => $fechaInicio, ':fechaAlSig' => $fechaFinSiguiente]);
-                
+
                 $totalPagoCreditoGlobal += (float) ($pagoCredito->total_pago_credito ?? 0);
                 Log::info("PAGO CREDITO tipo20 - {$sucursal->nombre}: " . ($pagoCredito->total_pago_credito ?? 0));
 
@@ -128,7 +131,7 @@ class InventarioCreditoController extends Controller
                       AND mo.cod_estatus IN (1, 2)
                       AND mo.f_alta BETWEEN :fechaDel AND :fechaAlSig
                 ", [':fechaDel' => $fechaInicio, ':fechaAlSig' => $fechaFinSiguiente]);
-                
+
                 $totalLiquidacionGlobal += (float) ($liquidacion->total_liquidacion ?? 0);
                 Log::info("LIQUIDACION tipo21 - {$sucursal->nombre}: " . ($liquidacion->total_liquidacion ?? 0));
 
@@ -141,7 +144,7 @@ class InventarioCreditoController extends Controller
                       AND mo.cod_estatus IN (1, 2)
                       AND mo.f_alta BETWEEN :fechaDel AND :fechaAlSig
                 ", [':fechaDel' => $fechaInicio, ':fechaAlSig' => $fechaFinSiguiente]);
-                
+
                 $totalDevolucionGlobal += (float) ($devolucion->total_devolucion ?? 0);
                 Log::info("DEVOLUCION tipo23 - {$sucursal->nombre}: " . ($devolucion->total_devolucion ?? 0));
 
@@ -199,20 +202,31 @@ class InventarioCreditoController extends Controller
                     if ($item->fecha) {
                         $dias = (int) now()->diffInDays(\Carbon\Carbon::parse($item->fecha), true);
                     }
-                    $valor = (float)$item->prestamo;
-                    
+                    $valor = (float) $item->prestamo;
+
                     $totalDias += $dias;
                     $sucDias += $dias;
                     $sucCount++;
 
-                    if ($dias > 90) { $count90++; $count60++; $count30++; }
-                    elseif ($dias > 60) { $count60++; $count30++; }
-                    elseif ($dias > 30) { $count30++; }
+                    if ($dias > 90) {
+                        $count90++;
+                        $count60++;
+                        $count30++;
+                    } elseif ($dias > 60) {
+                        $count60++;
+                        $count30++;
+                    } elseif ($dias > 30) {
+                        $count30++;
+                    }
 
-                    if ($dias <= 30) $r0_30++;
-                    elseif ($dias <= 60) $r31_60++;
-                    elseif ($dias <= 90) $r61_90++;
-                    else $r90_plus++;
+                    if ($dias <= 30)
+                        $r0_30++;
+                    elseif ($dias <= 60)
+                        $r31_60++;
+                    elseif ($dias <= 90)
+                        $r61_90++;
+                    else
+                        $r90_plus++;
 
                     $topArticulosAnejos[] = [
                         'articulo' => $item->id,
@@ -238,10 +252,10 @@ class InventarioCreditoController extends Controller
         // Cálculos finales
         // INGRESOS = Inventario Inicial + Enganche
         $totalIngresos = $totalInventarioInicialGlobal + $totalEngancheGlobal;
-        
+
         // EGRESOS = Liquidación + Devolución
         $totalEgresos = $totalLiquidacionGlobal + $totalDevolucionGlobal;
-        
+
         // INVENTARIO TOTAL EN CRÉDITOS = Ingresos - Egresos
         $saldoPorCobrarFinal = $totalIngresos - $totalEgresos;
 
@@ -300,7 +314,7 @@ class InventarioCreditoController extends Controller
 
         $sucursales = Sucursal::whereNotNull('id_valora_mas')->get();
         if ($sucursalId) {
-            $sucursalesSeleccionadas = $sucursales->filter(fn($s) => (string)$s->id_valora_mas === (string)$sucursalId);
+            $sucursalesSeleccionadas = $sucursales->filter(fn($s) => (string) $s->id_valora_mas === (string) $sucursalId);
         } else {
             $sucursalesSeleccionadas = $sucursales;
         }
@@ -353,8 +367,8 @@ class InventarioCreditoController extends Controller
                     if (!isset($rankingsMarcas[$key])) {
                         $rankingsMarcas[$key] = ['marca' => $key, 'total' => 0, 'monto' => 0];
                     }
-                    $rankingsMarcas[$key]['total'] += (int)$row->total_movs;
-                    $rankingsMarcas[$key]['monto'] += (float)$row->monto;
+                    $rankingsMarcas[$key]['total'] += (int) $row->total_movs;
+                    $rankingsMarcas[$key]['monto'] += (float) $row->monto;
                 }
 
             } catch (\Exception $e) {
@@ -364,7 +378,9 @@ class InventarioCreditoController extends Controller
         }
 
         // Ordenar y limitar al top 10
-        usort($rankingsMarcas, function($a, $b) { return $b['total'] <=> $a['total']; });
+        usort($rankingsMarcas, function ($a, $b) {
+            return $b['total'] <=> $a['total'];
+        });
         $rankingsMarcas = array_slice($rankingsMarcas, 0, 10);
 
         return response()->json($rankingsMarcas);
