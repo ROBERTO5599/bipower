@@ -575,14 +575,27 @@
 			</div>
 
 			<!-- Paginación de la Tabla -->
-			<div class="d-flex justify-content-between align-items-center mt-3 pt-2">
-				<small class="text-muted" id="pagination-info">Mostrando 0 de 0 movimientos</small>
+			<div class="d-flex flex-wrap justify-content-between align-items-center gap-2 mt-3 pt-2">
+				<div class="d-flex align-items-center gap-2">
+					<small class="text-muted" id="pagination-info">Mostrando 0 de 0 movimientos</small>
+					<select id="mov-per-page" class="form-select form-select-sm shadow-none" style="width: auto;" title="Registros por página">
+						<option value="25" selected>25 / pág</option>
+						<option value="50">50 / pág</option>
+						<option value="100">100 / pág</option>
+					</select>
+				</div>
 				<div class="btn-group btn-group-sm">
+					<button type="button" class="btn btn-outline-secondary" id="btn-first-page" disabled title="Primera página">
+						<i class="bi bi-chevron-double-left"></i>
+					</button>
 					<button type="button" class="btn btn-outline-secondary" id="btn-prev-page" disabled>
 						<i class="bi bi-chevron-left me-1"></i>Anterior
 					</button>
 					<button type="button" class="btn btn-outline-secondary" id="btn-next-page" disabled>
 						Siguiente<i class="bi bi-chevron-right ms-1"></i>
+					</button>
+					<button type="button" class="btn btn-outline-secondary" id="btn-last-page" disabled title="Última página">
+						<i class="bi bi-chevron-double-right"></i>
 					</button>
 				</div>
 			</div>
@@ -722,10 +735,13 @@
 			let currentPeriodo = 'mes';   // Por defecto 'mes' con horas y todas las sucursales
 			let currentView = 'horas';    // 'horas' o 'dias'
 			let cachedData = null;
-			let allMovements = [];
-			let filteredMovements = [];
+			let tableRows = [];
+			let tableTotal = 0;
+			let tableTotalPages = 1;
 			let currentPage = 1;
-			const pageSize = 25;
+			let pageSize = 25;
+			let searchDebounceTimer = null;
+			let tableAbortController = null;
 
 			const currencyFormatter = new Intl.NumberFormat('es-MX', {
 				style: 'currency',
@@ -880,8 +896,11 @@
 			const tableBody = document.getElementById('movs-table-body');
 			const badgeTotal = document.getElementById('movs-badge-total');
 			const paginationInfo = document.getElementById('pagination-info');
+			const btnFirstPage = document.getElementById('btn-first-page');
 			const btnPrevPage = document.getElementById('btn-prev-page');
 			const btnNextPage = document.getElementById('btn-next-page');
+			const btnLastPage = document.getElementById('btn-last-page');
+			const perPageSelect = document.getElementById('mov-per-page');
 			const btnExportCsv = document.getElementById('btn-export-csv');
 
 			// Actualiza visibilidad y estado de botones Por Horas / Por Días
@@ -1034,67 +1053,131 @@
 			tipoSelect.addEventListener('change', fetchMovimientos);
 			btnRecargar.addEventListener('click', fetchMovimientos);
 
-			// Buscador en vivo de movimientos
+			// Buscador en servidor sobre TODOS los movimientos del periodo (sin límite de 300)
 			searchInput.addEventListener('input', function () {
-				const query = this.value.toLowerCase().trim();
-				if (!query) {
-					filteredMovements = [...allMovements];
-				} else {
-					filteredMovements = allMovements.filter(m => {
-						return (m.sucursal && m.sucursal.toLowerCase().includes(query)) ||
-							(m.usuario_nombre && m.usuario_nombre.toLowerCase().includes(query)) ||
-							(m.usuario_login && m.usuario_login.toLowerCase().includes(query)) ||
-							(m.cod_usuario && String(m.cod_usuario).toLowerCase().includes(query)) ||
-							(m.cod_movimiento && String(m.cod_movimiento).toLowerCase().includes(query)) ||
-							(m.cod_contrato && String(m.cod_contrato).toLowerCase().includes(query)) ||
-							(m.tipo_nombre && m.tipo_nombre.toLowerCase().includes(query)) ||
-							(m.hora && m.hora.toLowerCase().includes(query)) ||
-							(m.cod_caja && String(m.cod_caja).toLowerCase().includes(query)) ||
-							(m.monto && String(m.monto).includes(query));
-					});
-				}
-				currentPage = 1;
-				renderTable();
+				clearTimeout(searchDebounceTimer);
+				searchDebounceTimer = setTimeout(function () {
+					fetchMovimientosTabla(1);
+				}, 350);
 			});
 
-			// Paginación
+			// Paginación del servidor
+			if (btnFirstPage) {
+				btnFirstPage.addEventListener('click', function () {
+					if (currentPage > 1) fetchMovimientosTabla(1);
+				});
+			}
+
 			btnPrevPage.addEventListener('click', function () {
-				if (currentPage > 1) {
-					currentPage--;
-					renderTable();
-				}
+				if (currentPage > 1) fetchMovimientosTabla(currentPage - 1);
 			});
 
 			btnNextPage.addEventListener('click', function () {
-				const totalPages = Math.ceil(filteredMovements.length / pageSize);
-				if (currentPage < totalPages) {
-					currentPage++;
-					renderTable();
-				}
+				if (currentPage < tableTotalPages) fetchMovimientosTabla(currentPage + 1);
 			});
 
-			// Exportar CSV
+			if (btnLastPage) {
+				btnLastPage.addEventListener('click', function () {
+					if (currentPage < tableTotalPages) fetchMovimientosTabla(tableTotalPages);
+				});
+			}
+
+			if (perPageSelect) {
+				perPageSelect.addEventListener('change', function () {
+					pageSize = parseInt(this.value, 10) || 25;
+					fetchMovimientosTabla(1);
+				});
+			}
+
+			// Exportar CSV completo (streaming desde servidor, sin tope de 300)
 			btnExportCsv.addEventListener('click', exportToCsv);
+
+			function buildFilterQueryParams(extra = {}) {
+				const sucursalInfo = getSelectedSucursalesInfo();
+				const params = new URLSearchParams({
+					sucursal_id: sucursalInfo.param,
+					periodo: currentPeriodo,
+					fecha: fechaInput.value,
+					tipo_movimiento: tipoSelect.value
+				});
+				if (currentPeriodo === 'rango') {
+					params.set('fecha_inicio', fechaInicioInput ? fechaInicioInput.value : '');
+					params.set('fecha_fin', fechaFinInput ? fechaFinInput.value : '');
+				}
+				Object.keys(extra).forEach(k => {
+					if (extra[k] !== undefined && extra[k] !== null && extra[k] !== '') {
+						params.set(k, String(extra[k]));
+					}
+				});
+				return params.toString();
+			}
+
+			// Consulta paginada en servidor para la tabla detallada
+			function fetchMovimientosTabla(page = 1) {
+				if (tableAbortController) {
+					try { tableAbortController.abort(); } catch (_) {}
+				}
+				tableAbortController = new AbortController();
+
+				const q = (searchInput ? searchInput.value : '').trim();
+				const qs = buildFilterQueryParams({
+					page: page,
+					per_page: pageSize,
+					search: q
+				});
+
+				tableBody.innerHTML = `
+					<tr>
+						<td colspan="9" class="text-center py-4 text-muted">
+							<div class="spinner-border spinner-border-sm me-2 text-primary" role="status"></div>
+							Cargando página ${numberFormatter.format(page)} de movimientos...
+						</td>
+					</tr>
+				`;
+				if (btnFirstPage) btnFirstPage.disabled = true;
+				btnPrevPage.disabled = true;
+				btnNextPage.disabled = true;
+				if (btnLastPage) btnLastPage.disabled = true;
+
+				fetch(`/home/movimientos-tabla?${qs}`, {
+					signal: tableAbortController.signal,
+					headers: { 'X-Requested-With': 'XMLHttpRequest', 'Accept': 'application/json' }
+				})
+					.then(response => {
+						if (!response.ok) throw new Error('Error al consultar tabla de movimientos');
+						return response.json();
+					})
+					.then(data => {
+						if (!data.success) throw new Error(data.error || 'Respuesta no exitosa');
+						tableRows = data.movimientos || [];
+						tableTotal = Number(data.total || 0);
+						currentPage = Number(data.page || 1);
+						tableTotalPages = Number(data.total_pages || 1);
+						renderTable();
+					})
+					.catch(err => {
+						if (err.name === 'AbortError') return;
+						console.error(err);
+						tableBody.innerHTML = `
+							<tr>
+								<td colspan="9" class="text-center py-4 text-danger">
+									<i class="bi bi-exclamation-triangle-fill fs-4 d-block mb-1"></i>
+									Error al cargar la tabla de movimientos: ${err.message}
+								</td>
+							</tr>
+						`;
+					});
+			}
 
 			// Función para consultar endpoint AJAX
 			function fetchMovimientos() {
-				const sucursalInfo = getSelectedSucursalesInfo();
-				const sucursalId = sucursalInfo.param;
-				const fecha = fechaInput.value;
-				const fechaInicio = fechaInicioInput ? fechaInicioInput.value : '';
-				const fechaFin = fechaFinInput ? fechaFinInput.value : '';
-				const tipo = tipoSelect.value;
-
 				// Mostrar spinner
 				loadingSpinner.classList.remove('d-none');
 				loadingSpinner.classList.add('d-flex');
 				if (iconReload) iconReload.classList.add('spin-animation');
 				btnRecargar.disabled = true;
 
-				let url = `/home/movimientos-data?sucursal_id=${encodeURIComponent(sucursalId)}&periodo=${encodeURIComponent(currentPeriodo)}&fecha=${encodeURIComponent(fecha)}&tipo_movimiento=${encodeURIComponent(tipo)}`;
-				if (currentPeriodo === 'rango') {
-					url += `&fecha_inicio=${encodeURIComponent(fechaInicio)}&fecha_fin=${encodeURIComponent(fechaFin)}`;
-				}
+				const url = `/home/movimientos-data?${buildFilterQueryParams()}`;
 
 				fetch(url)
 					.then(response => {
@@ -1111,11 +1194,8 @@
 						renderTiposChart(data);
 						renderSucursalesCharts(data);
 
-						allMovements = data.movimientos || [];
-						filteredMovements = [...allMovements];
-						currentPage = 1;
 						searchInput.value = '';
-						renderTable();
+						currentPage = 1;
 					})
 					.catch(err => {
 						console.error(err);
@@ -1133,6 +1213,7 @@
 						loadingSpinner.classList.remove('d-flex');
 						if (iconReload) iconReload.classList.remove('spin-animation');
 						btnRecargar.disabled = false;
+						fetchMovimientosTabla(1);
 					});
 			}
 
@@ -1863,12 +1944,12 @@
 				});
 			}
 
-			// Renderizar Tabla Detallada con Paginación
+			// Renderizar Tabla Detallada con Paginación del Servidor
 			function renderTable() {
-				const total = filteredMovements.length;
+				const total = tableTotal;
 				badgeTotal.textContent = `${numberFormatter.format(total)} registros`;
 
-				if (total === 0) {
+				if (total === 0 || !tableRows.length) {
 					tableBody.innerHTML = `
 						<tr>
 							<td colspan="9" class="text-center py-4 text-muted">
@@ -1878,21 +1959,18 @@
 						</tr>
 					`;
 					paginationInfo.textContent = 'Mostrando 0 de 0 movimientos';
+					if (btnFirstPage) btnFirstPage.disabled = true;
 					btnPrevPage.disabled = true;
 					btnNextPage.disabled = true;
+					if (btnLastPage) btnLastPage.disabled = true;
 					return;
 				}
 
-				const totalPages = Math.ceil(total / pageSize);
-				if (currentPage > totalPages) currentPage = totalPages;
-				if (currentPage < 1) currentPage = 1;
-
 				const startIndex = (currentPage - 1) * pageSize;
-				const endIndex = Math.min(startIndex + pageSize, total);
-				const pageRows = filteredMovements.slice(startIndex, endIndex);
+				const endIndex = Math.min(startIndex + tableRows.length, total);
 
 				let html = '';
-				pageRows.forEach(item => {
+				tableRows.forEach(item => {
 					const badgeStyle = typeBadgeStyles[item.cod_tipo_movimiento] || { bg: '#4b5563', color: '#ffffff' };
 					html += `
 						<tr>
@@ -1929,48 +2007,22 @@
 
 				tableBody.innerHTML = html;
 
-				paginationInfo.textContent = `Mostrando ${startIndex + 1} a ${endIndex} de ${numberFormatter.format(total)} movimientos (Pág. ${currentPage} de ${totalPages})`;
-				btnPrevPage.disabled = currentPage === 1;
-				btnNextPage.disabled = currentPage === totalPages;
+				paginationInfo.textContent = `Mostrando ${numberFormatter.format(startIndex + 1)} a ${numberFormatter.format(endIndex)} de ${numberFormatter.format(total)} movimientos (Pág. ${numberFormatter.format(currentPage)} de ${numberFormatter.format(tableTotalPages)})`;
+				if (btnFirstPage) btnFirstPage.disabled = currentPage <= 1;
+				btnPrevPage.disabled = currentPage <= 1;
+				btnNextPage.disabled = currentPage >= tableTotalPages;
+				if (btnLastPage) btnLastPage.disabled = currentPage >= tableTotalPages;
 			}
 
-			// Exportar a CSV
+			// Exportar TODOS los registros filtrados a CSV vía streaming del servidor
 			function exportToCsv() {
-				if (!filteredMovements || !filteredMovements.length) {
+				if (tableTotal === 0) {
 					alert('No hay movimientos disponibles para exportar.');
 					return;
 				}
-
-				const headers = ['Folio Movimiento', 'Fecha', 'Hora', 'Sucursal', 'Tipo Movimiento', 'Contrato', 'Caja', 'Usuario', 'Monto Total', 'Monto Efectivo', 'Monto Tarjeta', 'Referencia'];
-				const rows = filteredMovements.map(m => [
-					m.cod_movimiento || '',
-					m.fecha || '',
-					m.hora || '',
-					`"${(m.sucursal || '').replace(/"/g, '""')}"`,
-					`"${(m.tipo_nombre || '').replace(/"/g, '""')}"`,
-					m.cod_contrato || '',
-					m.cod_caja || '',
-					`"${(m.usuario_nombre || ('Usuario ' + (m.cod_usuario || ''))).replace(/"/g, '""')}"`,
-					m.monto || 0,
-					m.monto_efectivo || 0,
-					m.monto_tarjeta || 0,
-					`"${(m.referencia || '').replace(/"/g, '""')}"`
-				]);
-
-				let csvContent = '\uFEFF' + headers.join(',') + '\n' + rows.map(r => r.join(',')).join('\n');
-				const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
-				const url = URL.createObjectURL(blob);
-				const sucursalInfo = getSelectedSucursalesInfo();
-				const sucursalNombre = sucursalInfo.isAll
-					? 'Todas_las_sucursales'
-					: (sucursalInfo.count === 1 ? sucursalInfo.names[0].replace(/\s+/g, '_') : `${sucursalInfo.count}_sucursales`);
-				const a = document.createElement('a');
-				a.href = url;
-				a.download = `movimientos_${sucursalNombre}_${currentPeriodo}_${fechaInput.value}.csv`;
-				document.body.appendChild(a);
-				a.click();
-				document.body.removeChild(a);
-				URL.revokeObjectURL(url);
+				const q = (searchInput ? searchInput.value : '').trim();
+				const qs = buildFilterQueryParams({ search: q });
+				window.location.href = `/home/movimientos-export?${qs}`;
 			}
 
 			// Consulta inicial automática al cargar la página

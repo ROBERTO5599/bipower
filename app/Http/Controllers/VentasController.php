@@ -83,7 +83,7 @@ class VentasController extends Controller
         // Desgloses detallados para KPIs
         $desgloseVentas = [
             'venta' => [
-                'monto' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0,
+                'monto' => 0, 'prestamo' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0,
                 'detalles' => [
                     'Oro' => ['monto' => 0, 'cantidad' => 0],
                     'Plata' => ['monto' => 0, 'cantidad' => 0],
@@ -92,7 +92,7 @@ class VentasController extends Controller
                 ]
             ],
             'apartado' => [
-                'monto' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0,
+                'monto' => 0, 'prestamo' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0,
                 'detalles' => [
                     'Oro' => ['monto' => 0, 'cantidad' => 0],
                     'Plata' => ['monto' => 0, 'cantidad' => 0],
@@ -101,7 +101,7 @@ class VentasController extends Controller
                 ]
             ],
             'credito' => [
-                'monto' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0,
+                'monto' => 0, 'prestamo' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0,
                 'detalles' => [
                     'Oro' => ['monto' => 0, 'cantidad' => 0],
                     'Plata' => ['monto' => 0, 'cantidad' => 0],
@@ -112,9 +112,9 @@ class VentasController extends Controller
         ];
 
         $desgloseFamilias = [
-            'Oro' => ['monto' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0],
-            'Varios' => ['monto' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0],
-            'Autos' => ['monto' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0]
+            'Oro' => ['monto' => 0, 'prestamo' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0],
+            'Varios' => ['monto' => 0, 'prestamo' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0],
+            'Autos' => ['monto' => 0, 'prestamo' => 0, 'utilidad' => 0, 'descuento' => 0, 'cantidad' => 0, 'efectivo' => 0, 'tarjeta' => 0]
         ];
 
         // Para gráficos por sucursal
@@ -291,6 +291,7 @@ class VentasController extends Controller
                     // Acumular desglose por tipo
                     if (isset($desgloseVentas[$origen])) {
                         $desgloseVentas[$origen]['monto'] += $vtaReal;
+                        $desgloseVentas[$origen]['prestamo'] += $prestamo;
                         $desgloseVentas[$origen]['utilidad'] += $utilidadItem;
                         $desgloseVentas[$origen]['descuento'] += $descuento;
                         $desgloseVentas[$origen]['cantidad']++;
@@ -307,6 +308,7 @@ class VentasController extends Controller
                     // Acumular desglose por familia
                     if (isset($desgloseFamilias[$familiaStr])) {
                         $desgloseFamilias[$familiaStr]['monto'] += $vtaReal;
+                        $desgloseFamilias[$familiaStr]['prestamo'] += $prestamo;
                         $desgloseFamilias[$familiaStr]['utilidad'] += $utilidadItem;
                         $desgloseFamilias[$familiaStr]['descuento'] += $descuento;
                         $desgloseFamilias[$familiaStr]['cantidad']++;

@@ -216,7 +216,7 @@
             <div class="col-12 col-xl-4 mb-3">
                 <div class="card shadow-sm border-0 card-hover h-100 rounded-3">
                     <div class="card-body p-4">
-                        <div class="d-flex align-items-center justify-content-between mb-3">
+                        <div class="d-flex align-items-center justify-content-between mb-2">
                             <h6 class="text-muted text-uppercase fw-bold ls-1 mb-0">
                                 <span class="metric-tooltip" id="tooltip-ventas-totales" data-bs-toggle="tooltip"
                                     data-bs-html="true" title="Cargando desglose...">
@@ -227,8 +227,15 @@
                                 <i class="bi bi-cart-check"></i>
                             </div>
                         </div>
-                        <h2 class="display-6 fw-bold text-dark mb-0" id="kpi-ventas-totales">$ 0.00</h2>
-                        <span class="text-muted small">Oro, Varios, Autos</span>
+                        <div class="mb-2">
+                            <small class="text-muted text-uppercase fw-semibold d-block" style="font-size: 0.7rem;">Precio Venta</small>
+                            <h3 class="fw-bold text-dark mb-0 num-cell" id="kpi-ventas-totales">$ 0.00</h3>
+                        </div>
+                        <div class="border-top pt-2 mt-2 d-flex align-items-baseline justify-content-between">
+                            <small class="text-muted text-uppercase fw-semibold" style="font-size: 0.7rem;">Precio Préstamo</small>
+                            <span class="fs-5 fw-bold text-primary num-cell" id="kpi-ventas-totales-prestamo">$ 0.00</span>
+                        </div>
+                        <span class="text-muted small d-block mt-1">Oro, Varios, Autos</span>
                     </div>
                 </div>
             </div>
@@ -1116,6 +1123,7 @@
             function updateDashboard(data) {
                 // KPIs Principales
                 updateElementText('kpi-ventas-totales', formatter.format(data.ventasTotales || 0));
+                updateElementText('kpi-ventas-totales-prestamo', formatter.format(data.montoPrestamo || 0));
                 updateElementText('kpi-ticket-promedio', `Ticket Promedio: ${formatter.format(data.ticketPromedio || 0)}`);
                 updateElementText('kpi-total-tickets', `${numberFormatter.format(data.totalTickets || 0)} Contratos`);
 
@@ -1165,19 +1173,20 @@
 
                 // 1. Ventas Totales Tooltip
                 const vtaTotalHtml = `
-                                            <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 250px;">
-                                                <strong class="d-block mb-1 border-bottom pb-1">Desglose de Ventas:</strong>
+                                            <div class="custom-tooltip text-start" style="font-size:0.8rem; line-height: 1.5; min-width: 280px;">
+                                                <strong class="d-block mb-1 border-bottom pb-1">Desglose de Ventas (Venta / Préstamo):</strong>
                                                 <span class="text-muted small fw-bold">POR TIPO DE TRANSACCIÓN</span>
-                                                <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.monto : 0)}</span></div>
-                                                <div class="d-flex justify-content-between"><span>Apartados Liquidados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.monto : 0)}</span></div>
-                                                <div class="d-flex justify-content-between"><span>Créditos Liquidados:</span> <span class="fw-bold">${formatter.format(dV.credito ? dV.credito.monto : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Ventas Directas:</span> <span class="fw-bold">${formatter.format(dV.venta ? dV.venta.monto : 0)} <small class="text-muted">(${formatter.format(dV.venta ? (dV.venta.prestamo || 0) : 0)})</small></span></div>
+                                                <div class="d-flex justify-content-between"><span>Apartados Liquidados:</span> <span class="fw-bold">${formatter.format(dV.apartado ? dV.apartado.monto : 0)} <small class="text-muted">(${formatter.format(dV.apartado ? (dV.apartado.prestamo || 0) : 0)})</small></span></div>
+                                                <div class="d-flex justify-content-between"><span>Créditos Liquidados:</span> <span class="fw-bold">${formatter.format(dV.credito ? dV.credito.monto : 0)} <small class="text-muted">(${formatter.format(dV.credito ? (dV.credito.prestamo || 0) : 0)})</small></span></div>
                                                 <hr class="my-1">
                                                 <span class="text-muted small fw-bold">POR FAMILIA DE PRENDA</span>
-                                                <div class="d-flex justify-content-between"><span>Oro:</span> <span class="fw-bold">${formatter.format(dF.Oro ? dF.Oro.monto : 0)}</span></div>
-                                                <div class="d-flex justify-content-between"><span>Varios:</span> <span class="fw-bold">${formatter.format(dF.Varios ? dF.Varios.monto : 0)}</span></div>
-                                                <div class="d-flex justify-content-between"><span>Autos:</span> <span class="fw-bold">${formatter.format(dF.Autos ? dF.Autos.monto : 0)}</span></div>
+                                                <div class="d-flex justify-content-between"><span>Oro:</span> <span class="fw-bold">${formatter.format(dF.Oro ? dF.Oro.monto : 0)} <small class="text-muted">(${formatter.format(dF.Oro ? (dF.Oro.prestamo || 0) : 0)})</small></span></div>
+                                                <div class="d-flex justify-content-between"><span>Varios:</span> <span class="fw-bold">${formatter.format(dF.Varios ? dF.Varios.monto : 0)} <small class="text-muted">(${formatter.format(dF.Varios ? (dF.Varios.prestamo || 0) : 0)})</small></span></div>
+                                                <div class="d-flex justify-content-between"><span>Autos:</span> <span class="fw-bold">${formatter.format(dF.Autos ? dF.Autos.monto : 0)} <small class="text-muted">(${formatter.format(dF.Autos ? (dF.Autos.prestamo || 0) : 0)})</small></span></div>
                                                 <hr class="my-1">
-                                                <div class="d-flex justify-content-between fw-bold"><span>VENTAS TOTALES</span> <span class="text-success">${formatter.format(data.ventasTotales || 0)}</span></div>
+                                                <div class="d-flex justify-content-between fw-bold"><span>TOTAL PRECIO VENTA</span> <span class="text-success">${formatter.format(data.ventasTotales || 0)}</span></div>
+                                                <div class="d-flex justify-content-between fw-bold"><span>TOTAL PRECIO PRÉSTAMO</span> <span class="text-primary">${formatter.format(data.montoPrestamo || 0)}</span></div>
                                             </div>
                                         `;
                 updateTooltip('tooltip-ventas-totales', vtaTotalHtml);

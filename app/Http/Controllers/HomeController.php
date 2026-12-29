@@ -264,6 +264,159 @@ class HomeController extends Controller
     }
 
     /**
+     * Resuelve los filtros comunes (fechas, periodo, tipo de movimiento y sucursales SVM activas)
+     * para getMovimientosData, getMovimientosTabla y exportMovimientosCsv.
+     */
+    private function resolveMovimientosFilters(Request $request): array
+    {
+        $sucursalId = $request->input('sucursal_id', 'all');
+        $periodo = $request->input('periodo', 'mes');
+        $fecha = $request->input('fecha', now()->toDateString());
+        $fechaInicioReq = $request->input('fecha_inicio');
+        $fechaFinReq = $request->input('fecha_fin');
+        $tipoFiltro = $request->input('tipo_movimiento', 'todos');
+
+        $carbonFecha = Carbon::parse($fecha);
+
+        $rangoFechas = '';
+        if ($periodo === 'rango' && $fechaInicioReq && $fechaFinReq) {
+            $cIni = Carbon::parse($fechaInicioReq);
+            $cFin = Carbon::parse($fechaFinReq);
+            $fechaInicio = $cIni->format('Y-m-d 00:00:00');
+            $fechaFin = $cFin->format('Y-m-d 23:59:59');
+            $periodoLabel = 'Rango del ' . $cIni->format('d/m/Y') . ' al ' . $cFin->format('d/m/Y');
+            $rangoFechas = $cIni->format('d/m/Y') . ' al ' . $cFin->format('d/m/Y');
+        } elseif ($periodo === 'rango') {
+            $cIni = Carbon::parse($fecha)->copy()->startOfMonth();
+            $cFin = Carbon::parse($fecha);
+            $fechaInicio = $cIni->format('Y-m-d 00:00:00');
+            $fechaFin = $cFin->format('Y-m-d 23:59:59');
+            $periodoLabel = 'Rango del ' . $cIni->format('d/m/Y') . ' al ' . $cFin->format('d/m/Y');
+            $rangoFechas = $cIni->format('d/m/Y') . ' al ' . $cFin->format('d/m/Y');
+        } elseif ($periodo === 'ayer') {
+            $carbonAyer = Carbon::now()->subDay();
+            $fechaInicio = $carbonAyer->format('Y-m-d 00:00:00');
+            $fechaFin = $carbonAyer->format('Y-m-d 23:59:59');
+            $periodoLabel = 'Ayer ' . $carbonAyer->format('d/m/Y');
+            $rangoFechas = $carbonAyer->format('d/m/Y');
+        } elseif ($periodo === 'hoy') {
+            $carbonHoy = Carbon::now();
+            $fechaInicio = $carbonHoy->format('Y-m-d 00:00:00');
+            $fechaFin = $carbonHoy->format('Y-m-d 23:59:59');
+            $periodoLabel = 'Hoy ' . $carbonHoy->format('d/m/Y');
+            $rangoFechas = $carbonHoy->format('d/m/Y');
+        } elseif ($periodo === 'semana') {
+            $cStart = $carbonFecha->copy()->startOfWeek();
+            $cEnd = $carbonFecha->copy()->endOfWeek();
+            $fechaInicio = $cStart->format('Y-m-d 00:00:00');
+            $fechaFin = $cEnd->format('Y-m-d 23:59:59');
+            $periodoLabel = 'Semana del ' . $cStart->format('d/m/Y') . ' al ' . $cEnd->format('d/m/Y');
+            $rangoFechas = $cStart->format('d/m/Y') . ' al ' . $cEnd->format('d/m/Y');
+        } elseif ($periodo === 'mes') {
+            $cStart = $carbonFecha->copy()->startOfMonth();
+            $cEnd = $carbonFecha->copy()->endOfMonth();
+            $fechaInicio = $cStart->format('Y-m-d 00:00:00');
+            $fechaFin = $cEnd->format('Y-m-d 23:59:59');
+            $mesesNombres = [
+                1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril',
+                5 => 'Mayo', 6 => 'Junio', 7 => 'Julio', 8 => 'Agosto',
+                9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre'
+            ];
+            $mesNombre = $mesesNombres[(int)$carbonFecha->format('n')] ?? $carbonFecha->format('m');
+            $periodoLabel = "Mes de {$mesNombre} " . $carbonFecha->format('Y');
+            $rangoFechas = $cStart->format('d/m/Y') . ' al ' . $cEnd->format('d/m/Y');
+        } else { // 'dia'
+            $fechaInicio = $carbonFecha->format('Y-m-d 00:00:00');
+            $fechaFin = $carbonFecha->format('Y-m-d 23:59:59');
+            $diasNombres = [
+                0 => 'Domingo', 1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles',
+                4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado'
+            ];
+            $diaNombre = $diasNombres[(int)$carbonFecha->format('w')] ?? '';
+            $periodoLabel = "Día {$diaNombre} " . $carbonFecha->format('d/m/Y');
+            $rangoFechas = $carbonFecha->format('d/m/Y');
+        }
+
+        $availableDbs = PowerBIPermissionService::getActiveSvmDbIds();
+        $permittedIds = PowerBIPermissionService::getPermittedSucursalIds();
+        if (empty($permittedIds)) {
+            $permittedIds = $availableDbs;
+        }
+
+        $selectedIds = [];
+        if (is_array($sucursalId)) {
+            $selectedIds = array_filter($sucursalId, fn($id) => $id !== 'all' && !empty($id));
+        } elseif (is_string($sucursalId) && strpos($sucursalId, ',') !== false) {
+            $selectedIds = array_filter(explode(',', $sucursalId), fn($id) => $id !== 'all' && !empty($id));
+        } elseif ($sucursalId !== 'all' && !empty($sucursalId)) {
+            $selectedIds = [$sucursalId];
+        }
+        $selectedIds = array_map('intval', $selectedIds);
+
+        if (empty($selectedIds)) {
+            $sucursales = Sucursal::whereNotNull('id_valora_mas')
+                ->whereIn('id_valora_mas', $availableDbs)
+                ->whereIn('id_valora_mas', $permittedIds)
+                ->orderBy('nombre')
+                ->get();
+        } else {
+            $sucursales = Sucursal::whereNotNull('id_valora_mas')
+                ->whereIn('id_valora_mas', $availableDbs)
+                ->whereIn('id_valora_mas', $permittedIds)
+                ->whereIn('id_valora_mas', $selectedIds)
+                ->orderBy('nombre')
+                ->get();
+        }
+
+        $excludedTypes = [9, 10, 14, 15, 16, 17, 25];
+        $excludedList = implode(',', $excludedTypes);
+
+        $typeCondition = " AND m.cod_tipo_movimiento NOT IN ({$excludedList})";
+        $typeParams = [];
+        if ($tipoFiltro !== 'todos' && is_numeric($tipoFiltro)) {
+            if (in_array((int)$tipoFiltro, $excludedTypes)) {
+                $typeCondition = " AND 1 = 0";
+            } else {
+                $typeCondition = " AND m.cod_tipo_movimiento = ?";
+                $typeParams[] = (int)$tipoFiltro;
+            }
+        }
+
+        $montoOperadoSql = "COALESCE(
+            CASE
+                WHEN m.cod_tipo_movimiento IN (1, 2, 3, 4) AND con.prestamo IS NOT NULL AND con.prestamo > 0
+                    THEN con.prestamo
+                ELSE m.monto
+            END,
+            m.monto,
+            0
+        )";
+
+        $tmExclusionSql = " AND (tm.tipo_movimiento IS NULL OR (tm.tipo_movimiento NOT LIKE '%DOTACI%' AND tm.tipo_movimiento NOT LIKE '%INICIO%' AND tm.tipo_movimiento NOT LIKE '%CIERRE%' AND tm.tipo_movimiento NOT LIKE '%RETIRO%'))";
+
+        return [
+            'sucursalId' => $sucursalId,
+            'periodo' => $periodo,
+            'fecha' => $fecha,
+            'fechaInicioReq' => $fechaInicioReq,
+            'fechaFinReq' => $fechaFinReq,
+            'tipoFiltro' => $tipoFiltro,
+            'carbonFecha' => $carbonFecha,
+            'fechaInicio' => $fechaInicio,
+            'fechaFin' => $fechaFin,
+            'periodoLabel' => $periodoLabel,
+            'rangoFechas' => $rangoFechas,
+            'sucursalesToQuery' => $sucursales->all(),
+            'excludedTypes' => $excludedTypes,
+            'excludedList' => $excludedList,
+            'typeCondition' => $typeCondition,
+            'typeParams' => $typeParams,
+            'montoOperadoSql' => $montoOperadoSql,
+            'tmExclusionSql' => $tmExclusionSql,
+        ];
+    }
+
+    /**
      * Obtener movimientos operativos por hora y periodo (día, semana, mes)
      */
     public function getMovimientosData(Request $request)
@@ -271,114 +424,19 @@ class HomeController extends Controller
         try {
             ini_set('max_execution_time', 120);
 
-            $sucursalId = $request->input('sucursal_id', 'all'); // Por defecto todas las sucursales
-            $periodo = $request->input('periodo', 'mes'); // Por defecto 'mes' (o 'hoy'/'dia')
-            $fecha = $request->input('fecha', now()->toDateString());
-            $fechaInicioReq = $request->input('fecha_inicio');
-            $fechaFinReq = $request->input('fecha_fin');
-            $tipoFiltro = $request->input('tipo_movimiento', 'todos');
-
-            $carbonFecha = Carbon::parse($fecha);
-
-            $rangoFechas = '';
-            if ($periodo === 'rango' && $fechaInicioReq && $fechaFinReq) {
-                $cIni = Carbon::parse($fechaInicioReq);
-                $cFin = Carbon::parse($fechaFinReq);
-                $fechaInicio = $cIni->format('Y-m-d 00:00:00');
-                $fechaFin = $cFin->format('Y-m-d 23:59:59');
-                $periodoLabel = 'Rango del ' . $cIni->format('d/m/Y') . ' al ' . $cFin->format('d/m/Y');
-                $rangoFechas = $cIni->format('d/m/Y') . ' al ' . $cFin->format('d/m/Y');
-            } elseif ($periodo === 'rango') {
-                $cIni = Carbon::parse($fecha)->copy()->startOfMonth();
-                $cFin = Carbon::parse($fecha);
-                $fechaInicio = $cIni->format('Y-m-d 00:00:00');
-                $fechaFin = $cFin->format('Y-m-d 23:59:59');
-                $periodoLabel = 'Rango del ' . $cIni->format('d/m/Y') . ' al ' . $cFin->format('d/m/Y');
-                $rangoFechas = $cIni->format('d/m/Y') . ' al ' . $cFin->format('d/m/Y');
-            } elseif ($periodo === 'ayer') {
-                $carbonAyer = Carbon::now()->subDay();
-                $fechaInicio = $carbonAyer->format('Y-m-d 00:00:00');
-                $fechaFin = $carbonAyer->format('Y-m-d 23:59:59');
-                $periodoLabel = 'Ayer ' . $carbonAyer->format('d/m/Y');
-                $rangoFechas = $carbonAyer->format('d/m/Y');
-            } elseif ($periodo === 'hoy') {
-                $carbonHoy = Carbon::now();
-                $fechaInicio = $carbonHoy->format('Y-m-d 00:00:00');
-                $fechaFin = $carbonHoy->format('Y-m-d 23:59:59');
-                $periodoLabel = 'Hoy ' . $carbonHoy->format('d/m/Y');
-                $rangoFechas = $carbonHoy->format('d/m/Y');
-            } elseif ($periodo === 'semana') {
-                $cStart = $carbonFecha->copy()->startOfWeek();
-                $cEnd = $carbonFecha->copy()->endOfWeek();
-                $fechaInicio = $cStart->format('Y-m-d 00:00:00');
-                $fechaFin = $cEnd->format('Y-m-d 23:59:59');
-                $periodoLabel = 'Semana del ' . $cStart->format('d/m/Y') . ' al ' . $cEnd->format('d/m/Y');
-                $rangoFechas = $cStart->format('d/m/Y') . ' al ' . $cEnd->format('d/m/Y');
-            } elseif ($periodo === 'mes') {
-                $cStart = $carbonFecha->copy()->startOfMonth();
-                $cEnd = $carbonFecha->copy()->endOfMonth();
-                $fechaInicio = $cStart->format('Y-m-d 00:00:00');
-                $fechaFin = $cEnd->format('Y-m-d 23:59:59');
-                $mesesNombres = [
-                    1 => 'Enero', 2 => 'Febrero', 3 => 'Marzo', 4 => 'Abril',
-                    5 => 'Mayo', 6 => 'Junio', 7 => 'Julio', 8 => 'Agosto',
-                    9 => 'Septiembre', 10 => 'Octubre', 11 => 'Noviembre', 12 => 'Diciembre'
-                ];
-                $mesNombre = $mesesNombres[(int)$carbonFecha->format('n')] ?? $carbonFecha->format('m');
-                $periodoLabel = "Mes de {$mesNombre} " . $carbonFecha->format('Y');
-                $rangoFechas = $cStart->format('d/m/Y') . ' al ' . $cEnd->format('d/m/Y');
-            } else { // 'dia'
-                $fechaInicio = $carbonFecha->format('Y-m-d 00:00:00');
-                $fechaFin = $carbonFecha->format('Y-m-d 23:59:59');
-                $diasNombres = [
-                    0 => 'Domingo', 1 => 'Lunes', 2 => 'Martes', 3 => 'Miércoles',
-                    4 => 'Jueves', 5 => 'Viernes', 6 => 'Sábado'
-                ];
-                $diaNombre = $diasNombres[(int)$carbonFecha->format('w')] ?? '';
-                $periodoLabel = "Día {$diaNombre} " . $carbonFecha->format('d/m/Y');
-                $rangoFechas = $carbonFecha->format('d/m/Y');
-            }
-
-            $availableDbs = PowerBIPermissionService::getActiveSvmDbIds();
-            $permittedIds = PowerBIPermissionService::getPermittedSucursalIds();
-            if (empty($permittedIds)) {
-                $permittedIds = $availableDbs;
-            }
-
-            // Procesar si se filtran una, múltiples o todas las sucursales
-            $selectedIds = [];
-            if (is_array($sucursalId)) {
-                $selectedIds = array_filter($sucursalId, function($id) { return $id !== 'all' && !empty($id); });
-            } elseif (is_string($sucursalId) && strpos($sucursalId, ',') !== false) {
-                $selectedIds = array_filter(explode(',', $sucursalId), function($id) { return $id !== 'all' && !empty($id); });
-            } elseif ($sucursalId !== 'all' && !empty($sucursalId)) {
-                $selectedIds = [$sucursalId];
-            }
-            $selectedIds = array_map('intval', $selectedIds);
-
-            $sucursalesToQuery = [];
-            if (empty($selectedIds)) {
-                $sucursales = Sucursal::whereNotNull('id_valora_mas')
-                    ->whereIn('id_valora_mas', $availableDbs)
-                    ->whereIn('id_valora_mas', $permittedIds)
-                    ->get();
-                if ($sucursales->isEmpty()) {
-                    $sucursales = Sucursal::whereNotNull('id_valora_mas')->get();
-                }
-                $sucursalesToQuery = $sucursales->all();
-            } else {
-                $sucursales = Sucursal::whereNotNull('id_valora_mas')
-                    ->whereIn('id_valora_mas', $availableDbs)
-                    ->whereIn('id_valora_mas', $permittedIds)
-                    ->whereIn('id_valora_mas', $selectedIds)
-                    ->get();
-                if ($sucursales->isEmpty()) {
-                    $sucursales = Sucursal::whereNotNull('id_valora_mas')
-                        ->whereIn('id_valora_mas', $selectedIds)
-                        ->get();
-                }
-                $sucursalesToQuery = $sucursales->all();
-            }
+            $f = $this->resolveMovimientosFilters($request);
+            $sucursalId = $f['sucursalId'];
+            $periodo = $f['periodo'];
+            $fecha = $f['fecha'];
+            $fechaInicioReq = $f['fechaInicioReq'];
+            $fechaFinReq = $f['fechaFinReq'];
+            $tipoFiltro = $f['tipoFiltro'];
+            $carbonFecha = $f['carbonFecha'];
+            $fechaInicio = $f['fechaInicio'];
+            $fechaFin = $f['fechaFin'];
+            $periodoLabel = $f['periodoLabel'];
+            $rangoFechas = $f['rangoFechas'];
+            $sucursalesToQuery = $f['sucursalesToQuery'];
 
             $baseConfig = Config::get('database.connections.mysql');
             if (!$baseConfig) {
@@ -532,54 +590,7 @@ class HomeController extends Controller
                         $sucTotalMonto += $mnt;
                     }
 
-                    // 4. Detalle de movimientos con tiempo
-                    $qList = "
-                        SELECT m.cod_movimiento, m.cod_contrato, m.contrato, m.cod_caja, m.cod_usuario,
-                               COALESCE(u.nombre, CONCAT('Usuario ', m.cod_usuario)) as usuario_nombre,
-                               u.usuario as usuario_login,
-                               {$montoOperadoSql} as monto,
-                               m.monto as monto_transaccion,
-                               con.prestamo as valor_prestamo,
-                               m.monto_efectivo, m.monto_tarjeta, m.f_alta,
-                               m.cod_tipo_movimiento, COALESCE(tm.tipo_movimiento, 'OTRO') as tipo_nombre,
-                               m.referencia
-                        FROM movimientos m
-                        LEFT JOIN contratos con ON con.cod_contrato = COALESCE(m.cod_contrato, m.contrato)
-                        LEFT JOIN tipo_movimiento tm ON tm.cod_tipo_movimiento = m.cod_tipo_movimiento
-                        LEFT JOIN usuarios u ON u.cod_usuario = m.cod_usuario
-                        WHERE m.f_cancela IS NULL
-                          AND m.f_alta BETWEEN ? AND ?
-                          {$typeCondition}
-                          AND (tm.tipo_movimiento IS NULL OR (tm.tipo_movimiento NOT LIKE '%DOTACI%' AND tm.tipo_movimiento NOT LIKE '%INICIO%' AND tm.tipo_movimiento NOT LIKE '%CIERRE%' AND tm.tipo_movimiento NOT LIKE '%RETIRO%'))
-                        ORDER BY m.f_alta DESC
-                        LIMIT 300
-                    ";
-                    $resList = DB::connection($connName)->select($qList, $params);
-                    foreach ($resList as $item) {
-                        $fCarbon = Carbon::parse($item->f_alta);
-                        $movimientosList[] = [
-                            'cod_movimiento' => (int)$item->cod_movimiento,
-                            'cod_contrato' => $item->cod_contrato ?: $item->contrato,
-                            'sucursal' => $suc->nombre,
-                            'cod_caja' => (int)$item->cod_caja,
-                            'cod_usuario' => (int)$item->cod_usuario,
-                            'usuario_nombre' => $item->usuario_nombre ?: ('Usuario ' . $item->cod_usuario),
-                            'usuario_login' => $item->usuario_login ?? '',
-                            'monto' => (float)$item->monto,
-                            'monto_transaccion' => (float)$item->monto_transaccion,
-                            'valor_prestamo' => $item->valor_prestamo !== null ? (float)$item->valor_prestamo : null,
-                            'monto_efectivo' => (float)$item->monto_efectivo,
-                            'monto_tarjeta' => (float)$item->monto_tarjeta,
-                            'f_alta' => $item->f_alta,
-                            'fecha' => $fCarbon->format('d/m/Y'),
-                            'hora' => $fCarbon->format('H:i:s'),
-                            'hora_corta' => $fCarbon->format('H:i'),
-                            'cod_tipo_movimiento' => (int)$item->cod_tipo_movimiento,
-                            'tipo_nombre' => $item->tipo_nombre,
-                            'referencia' => $item->referencia ?? ''
-                        ];
-                    }
-
+                    // El detalle paginado completo se consulta vía /home/movimientos-tabla (sin tope de 300 registros)
                     $sucursalesData[] = [
                         'id' => $suc->id ?? $suc->id_valora_mas,
                         'id_valora_mas' => $suc->id_valora_mas,
@@ -595,12 +606,6 @@ class HomeController extends Controller
                     Log::error("Error querying movimientos for {$dbName}: " . $e->getMessage());
                 }
             }
-
-            // Ordenar listado por fecha/hora descendente
-            usort($movimientosList, function($a, $b) {
-                return strcmp($b['f_alta'], $a['f_alta']);
-            });
-            $movimientosList = array_slice($movimientosList, 0, 300);
 
             // Armar datos horarios (de 07:00 a 20:00)
             $hourlyLabels = [];
@@ -849,5 +854,358 @@ class HomeController extends Controller
                 'error' => $e->getMessage(),
             ], 500);
         }
+    }
+
+    /**
+     * Paginación y búsqueda del lado del servidor para la tabla
+     * "Todos los Movimientos con Registro de Tiempo" (sin límite de 300 registros).
+     */
+    public function getMovimientosTabla(Request $request)
+    {
+        try {
+            set_time_limit(120);
+
+            $f = $this->resolveMovimientosFilters($request);
+            $sucursalesToQuery = $f['sucursalesToQuery'];
+            $fechaInicio = $f['fechaInicio'];
+            $fechaFin = $f['fechaFin'];
+            $typeCondition = $f['typeCondition'];
+            $typeParams = $f['typeParams'];
+            $montoOperadoSql = $f['montoOperadoSql'];
+            $tmExclusionSql = $f['tmExclusionSql'];
+
+            $page = max(1, (int) $request->input('page', 1));
+            $perPage = min(200, max(10, (int) $request->input('per_page', 25)));
+            $search = trim((string) $request->input('search', ''));
+            $searchLower = mb_strtolower($search, 'UTF-8');
+            $searchLike = '%' . $search . '%';
+
+            if (empty($sucursalesToQuery)) {
+                return response()->json([
+                    'success' => true,
+                    'total' => 0,
+                    'page' => 1,
+                    'per_page' => $perPage,
+                    'total_pages' => 1,
+                    'movimientos' => [],
+                ]);
+            }
+
+            $sucNamesById = [];
+            $countUnions = [];
+            $countBindings = [];
+
+            foreach ($sucursalesToQuery as $suc) {
+                $sId = (int) $suc->id_valora_mas;
+                $db = 'sistema_prendario_' . $sId;
+                $sucNamesById[$sId] = $suc->nombre;
+
+                $branchMatchesSearch = $search !== '' && str_contains(mb_strtolower($suc->nombre, 'UTF-8'), $searchLower);
+                $searchCond = '';
+                $branchSearchParams = [];
+                $joinUsersForCount = false;
+
+                if ($search !== '' && !$branchMatchesSearch) {
+                    $joinUsersForCount = true;
+                    $searchCond = " AND (
+                        CAST(m.cod_movimiento AS CHAR) LIKE ?
+                        OR CAST(COALESCE(m.cod_contrato, m.contrato, '') AS CHAR) LIKE ?
+                        OR COALESCE(u.nombre, '') LIKE ?
+                        OR COALESCE(u.usuario, '') LIKE ?
+                        OR CAST(m.cod_usuario AS CHAR) LIKE ?
+                        OR COALESCE(tm.tipo_movimiento, '') LIKE ?
+                        OR COALESCE(m.referencia, '') LIKE ?
+                        OR CAST(m.cod_caja AS CHAR) LIKE ?
+                    )";
+                    $branchSearchParams = array_fill(0, 8, $searchLike);
+                }
+
+                $usersJoin = $joinUsersForCount ? "LEFT JOIN `{$db}`.usuarios u ON u.cod_usuario = m.cod_usuario" : '';
+                $countUnions[] = "SELECT COUNT(*) AS c
+                    FROM `{$db}`.movimientos m
+                    LEFT JOIN `{$db}`.tipo_movimiento tm ON tm.cod_tipo_movimiento = m.cod_tipo_movimiento
+                    {$usersJoin}
+                    WHERE m.f_cancela IS NULL
+                      AND m.f_alta BETWEEN ? AND ?
+                      {$typeCondition}
+                      {$tmExclusionSql}
+                      {$searchCond}";
+
+                $countBindings[] = $fechaInicio;
+                $countBindings[] = $fechaFin;
+                foreach ($typeParams as $tp) {
+                    $countBindings[] = $tp;
+                }
+                foreach ($branchSearchParams as $sp) {
+                    $countBindings[] = $sp;
+                }
+            }
+
+            $totalRow = DB::selectOne("SELECT COALESCE(SUM(c), 0) AS total FROM (" . implode(" UNION ALL ", $countUnions) . ") cnt", $countBindings);
+            $total = (int) ($totalRow->total ?? 0);
+            $totalPages = max(1, (int) ceil($total / $perPage));
+            if ($page > $totalPages) {
+                $page = $totalPages;
+            }
+
+            if ($total === 0) {
+                return response()->json([
+                    'success' => true,
+                    'total' => 0,
+                    'page' => 1,
+                    'per_page' => $perPage,
+                    'total_pages' => 1,
+                    'movimientos' => [],
+                ]);
+            }
+
+            $offset = ($page - 1) * $perPage;
+            // Optimización para páginas finales: si estamos en la segunda mitad, ordenar ASC y revertir en PHP
+            $useReverse = ($offset > ($total / 2));
+            $orderDir = $useReverse ? 'ASC' : 'DESC';
+            $outerOffset = $useReverse ? max(0, $total - $offset - $perPage) : $offset;
+            $outerLimit = $useReverse ? min($perPage, $total - $offset) : $perPage;
+            $perBranchLimit = $outerOffset + $outerLimit;
+
+            $dataUnions = [];
+            $dataBindings = [];
+
+            foreach ($sucursalesToQuery as $suc) {
+                $sId = (int) $suc->id_valora_mas;
+                $db = 'sistema_prendario_' . $sId;
+                $branchMatchesSearch = $search !== '' && str_contains(mb_strtolower($suc->nombre, 'UTF-8'), $searchLower);
+                $searchCond = '';
+                $branchSearchParams = [];
+
+                if ($search !== '' && !$branchMatchesSearch) {
+                    $searchCond = " AND (
+                        CAST(m.cod_movimiento AS CHAR) LIKE ?
+                        OR CAST(COALESCE(m.cod_contrato, m.contrato, '') AS CHAR) LIKE ?
+                        OR COALESCE(u.nombre, '') LIKE ?
+                        OR COALESCE(u.usuario, '') LIKE ?
+                        OR CAST(m.cod_usuario AS CHAR) LIKE ?
+                        OR COALESCE(tm.tipo_movimiento, '') LIKE ?
+                        OR COALESCE(m.referencia, '') LIKE ?
+                        OR CAST(m.cod_caja AS CHAR) LIKE ?
+                    )";
+                    $branchSearchParams = array_fill(0, 8, $searchLike);
+                }
+
+                $dataUnions[] = "(SELECT
+                        {$sId} AS suc_id,
+                        m.cod_movimiento,
+                        m.cod_contrato,
+                        m.contrato,
+                        m.cod_caja,
+                        m.cod_usuario,
+                        COALESCE(u.nombre, CONCAT('Usuario ', m.cod_usuario)) AS usuario_nombre,
+                        COALESCE(u.usuario, '') AS usuario_login,
+                        {$montoOperadoSql} AS monto,
+                        m.monto AS monto_transaccion,
+                        con.prestamo AS valor_prestamo,
+                        m.monto_efectivo,
+                        m.monto_tarjeta,
+                        m.f_alta,
+                        m.cod_tipo_movimiento,
+                        COALESCE(tm.tipo_movimiento, 'OTRO') AS tipo_nombre,
+                        COALESCE(m.referencia, '') AS referencia
+                    FROM `{$db}`.movimientos m
+                    LEFT JOIN `{$db}`.contratos con ON con.cod_contrato = COALESCE(m.cod_contrato, m.contrato)
+                    LEFT JOIN `{$db}`.tipo_movimiento tm ON tm.cod_tipo_movimiento = m.cod_tipo_movimiento
+                    LEFT JOIN `{$db}`.usuarios u ON u.cod_usuario = m.cod_usuario
+                    WHERE m.f_cancela IS NULL
+                      AND m.f_alta BETWEEN ? AND ?
+                      {$typeCondition}
+                      {$tmExclusionSql}
+                      {$searchCond}
+                    ORDER BY m.f_alta {$orderDir}, m.cod_movimiento {$orderDir}
+                    LIMIT {$perBranchLimit})";
+
+                $dataBindings[] = $fechaInicio;
+                $dataBindings[] = $fechaFin;
+                foreach ($typeParams as $tp) {
+                    $dataBindings[] = $tp;
+                }
+                foreach ($branchSearchParams as $sp) {
+                    $dataBindings[] = $sp;
+                }
+            }
+
+            $sqlPage = "SELECT * FROM (" . implode(" UNION ALL ", $dataUnions) . ") movs_all
+                        ORDER BY f_alta {$orderDir}, cod_movimiento {$orderDir}
+                        LIMIT {$outerLimit} OFFSET {$outerOffset}";
+
+            $rows = DB::select($sqlPage, $dataBindings);
+            if ($useReverse) {
+                $rows = array_reverse($rows);
+            }
+
+            $movimientos = [];
+            foreach ($rows as $item) {
+                $fCarbon = Carbon::parse($item->f_alta);
+                $movimientos[] = [
+                    'cod_movimiento' => (int) $item->cod_movimiento,
+                    'cod_contrato' => $item->cod_contrato ?: $item->contrato,
+                    'sucursal' => $sucNamesById[(int) $item->suc_id] ?? ('Sucursal ' . $item->suc_id),
+                    'cod_caja' => (int) $item->cod_caja,
+                    'cod_usuario' => (int) $item->cod_usuario,
+                    'usuario_nombre' => $item->usuario_nombre ?: ('Usuario ' . $item->cod_usuario),
+                    'usuario_login' => $item->usuario_login ?? '',
+                    'monto' => (float) $item->monto,
+                    'monto_transaccion' => (float) $item->monto_transaccion,
+                    'valor_prestamo' => $item->valor_prestamo !== null ? (float) $item->valor_prestamo : null,
+                    'monto_efectivo' => (float) $item->monto_efectivo,
+                    'monto_tarjeta' => (float) $item->monto_tarjeta,
+                    'f_alta' => $item->f_alta,
+                    'fecha' => $fCarbon->format('d/m/Y'),
+                    'hora' => $fCarbon->format('H:i:s'),
+                    'hora_corta' => $fCarbon->format('H:i'),
+                    'cod_tipo_movimiento' => (int) $item->cod_tipo_movimiento,
+                    'tipo_nombre' => $item->tipo_nombre,
+                    'referencia' => $item->referencia ?? '',
+                ];
+            }
+
+            return response()->json([
+                'success' => true,
+                'total' => $total,
+                'page' => $page,
+                'per_page' => $perPage,
+                'total_pages' => $totalPages,
+                'movimientos' => $movimientos,
+            ]);
+        } catch (\Exception $e) {
+            Log::error("Error in getMovimientosTabla: " . $e->getMessage() . " at " . $e->getFile() . ":" . $e->getLine());
+            return response()->json([
+                'success' => false,
+                'error' => $e->getMessage(),
+                'movimientos' => [],
+            ], 500);
+        }
+    }
+
+    /**
+     * Exportación en streaming (CSV para Excel) de TODOS los movimientos filtrados
+     * sin límite de 300 registros y con bajo consumo de memoria.
+     */
+    public function exportMovimientosCsv(Request $request)
+    {
+        set_time_limit(300);
+
+        $f = $this->resolveMovimientosFilters($request);
+        $sucursalesToQuery = $f['sucursalesToQuery'];
+        $fechaInicio = $f['fechaInicio'];
+        $fechaFin = $f['fechaFin'];
+        $typeCondition = $f['typeCondition'];
+        $typeParams = $f['typeParams'];
+        $montoOperadoSql = $f['montoOperadoSql'];
+        $tmExclusionSql = $f['tmExclusionSql'];
+
+        $search = trim((string) $request->input('search', ''));
+        $searchLower = mb_strtolower($search, 'UTF-8');
+        $searchLike = '%' . $search . '%';
+
+        $sucLabel = count($sucursalesToQuery) === 1
+            ? preg_replace('/[^A-Za-z0-9_-]+/', '_', $sucursalesToQuery[0]->nombre)
+            : (count($sucursalesToQuery) . '_sucursales');
+        $filename = 'movimientos_' . $sucLabel . '_' . substr($fechaInicio, 0, 10) . '_al_' . substr($fechaFin, 0, 10) . '.csv';
+
+        $baseConfig = Config::get('database.connections.mysql');
+
+        return response()->streamDownload(function () use (
+            $sucursalesToQuery, $fechaInicio, $fechaFin, $typeCondition, $typeParams,
+            $montoOperadoSql, $tmExclusionSql, $search, $searchLower, $searchLike, $baseConfig
+        ) {
+            $out = fopen('php://output', 'w');
+            // BOM UTF-8 para que Excel abra tildes y eñes correctamente
+            fwrite($out, "\xEF\xBB\xBF");
+            fputcsv($out, [
+                'Folio Movimiento', 'Fecha', 'Hora', 'Sucursal', 'Tipo Movimiento',
+                'Contrato', 'Caja', 'Usuario', 'Monto Operado', 'Monto Caja',
+                'Monto Efectivo', 'Monto Tarjeta', 'Referencia'
+            ]);
+
+            foreach ($sucursalesToQuery as $suc) {
+                $sId = (int) $suc->id_valora_mas;
+                $db = 'sistema_prendario_' . $sId;
+                $connName = 'stream_home_' . $sId;
+
+                $cfg = $baseConfig;
+                $cfg['database'] = $db;
+                $cfg['options'] = ($cfg['options'] ?? []) + [\PDO::MYSQL_ATTR_USE_BUFFERED_QUERY => false];
+                Config::set("database.connections.{$connName}", $cfg);
+                DB::purge($connName);
+
+                $branchMatchesSearch = $search !== '' && str_contains(mb_strtolower($suc->nombre, 'UTF-8'), $searchLower);
+                $searchCond = '';
+                $params = [$fechaInicio, $fechaFin];
+                foreach ($typeParams as $tp) {
+                    $params[] = $tp;
+                }
+                if ($search !== '' && !$branchMatchesSearch) {
+                    $searchCond = " AND (
+                        CAST(m.cod_movimiento AS CHAR) LIKE ?
+                        OR CAST(COALESCE(m.cod_contrato, m.contrato, '') AS CHAR) LIKE ?
+                        OR COALESCE(u.nombre, '') LIKE ?
+                        OR COALESCE(u.usuario, '') LIKE ?
+                        OR CAST(m.cod_usuario AS CHAR) LIKE ?
+                        OR COALESCE(tm.tipo_movimiento, '') LIKE ?
+                        OR COALESCE(m.referencia, '') LIKE ?
+                        OR CAST(m.cod_caja AS CHAR) LIKE ?
+                    )";
+                    for ($i = 0; $i < 8; $i++) {
+                        $params[] = $searchLike;
+                    }
+                }
+
+                $sql = "SELECT
+                        m.cod_movimiento, m.cod_contrato, m.contrato, m.cod_caja, m.cod_usuario,
+                        COALESCE(u.nombre, CONCAT('Usuario ', m.cod_usuario)) AS usuario_nombre,
+                        {$montoOperadoSql} AS monto,
+                        m.monto AS monto_transaccion,
+                        m.monto_efectivo, m.monto_tarjeta, m.f_alta,
+                        COALESCE(tm.tipo_movimiento, 'OTRO') AS tipo_nombre,
+                        COALESCE(m.referencia, '') AS referencia
+                    FROM movimientos m
+                    LEFT JOIN contratos con ON con.cod_contrato = COALESCE(m.cod_contrato, m.contrato)
+                    LEFT JOIN tipo_movimiento tm ON tm.cod_tipo_movimiento = m.cod_tipo_movimiento
+                    LEFT JOIN usuarios u ON u.cod_usuario = m.cod_usuario
+                    WHERE m.f_cancela IS NULL
+                      AND m.f_alta BETWEEN ? AND ?
+                      {$typeCondition}
+                      {$tmExclusionSql}
+                      {$searchCond}
+                    ORDER BY m.f_alta DESC";
+
+                try {
+                    foreach (DB::connection($connName)->cursor($sql, $params) as $item) {
+                        $ts = strtotime((string) $item->f_alta);
+                        fputcsv($out, [
+                            (int) $item->cod_movimiento,
+                            $ts ? date('d/m/Y', $ts) : '',
+                            $ts ? date('H:i:s', $ts) : '',
+                            $suc->nombre,
+                            $item->tipo_nombre,
+                            $item->cod_contrato ?: $item->contrato,
+                            (int) $item->cod_caja,
+                            $item->usuario_nombre,
+                            round((float) $item->monto, 2),
+                            round((float) $item->monto_transaccion, 2),
+                            round((float) $item->monto_efectivo, 2),
+                            round((float) $item->monto_tarjeta, 2),
+                            $item->referencia,
+                        ]);
+                    }
+                } catch (\Throwable $e) {
+                    Log::error("Error streaming CSV home sucursal {$suc->nombre}: " . $e->getMessage());
+                } finally {
+                    DB::disconnect($connName);
+                }
+            }
+
+            fclose($out);
+        }, $filename, [
+            'Content-Type' => 'text/csv; charset=UTF-8',
+        ]);
     }
 }

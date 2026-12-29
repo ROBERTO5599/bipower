@@ -36,6 +36,8 @@ Route::get('/home', [HomeController::class, 'index'])->middleware(['auth'])->nam
 
 Route::middleware('auth')->group(function () {
     Route::get('/home/movimientos-data', [HomeController::class, 'getMovimientosData'])->name('home.movimientos-data');
+    Route::get('/home/movimientos-tabla', [HomeController::class, 'getMovimientosTabla'])->name('home.movimientos-tabla');
+    Route::get('/home/movimientos-export', [HomeController::class, 'exportMovimientosCsv'])->name('home.movimientos-export');
     Route::get('/profile', [ProfileController::class, 'edit'])->name('profile.edit');
     Route::patch('/profile', [ProfileController::class, 'update'])->name('profile.update');
     Route::delete('/profile', [ProfileController::class, 'destroy'])->name('profile.destroy');
