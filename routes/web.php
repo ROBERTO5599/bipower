@@ -24,6 +24,7 @@ use App\Http\Controllers\ControlCajaArqueosController;
 use App\Http\Controllers\BonosComisionesController;
 use App\Http\Controllers\CreditoExternoController;
 use App\Http\Controllers\TarjetasLealtadController;
+use App\Http\Controllers\MysondaController;
 use App\Http\Controllers\Auth\AuthenticatedSessionController;
 use Illuminate\Support\Facades\Route;
 
@@ -127,6 +128,10 @@ Route::middleware('auth')->group(function () {
     Route::get('/tarjetas-lealtad', [TarjetasLealtadController::class, 'index'])->name('tarjetas-lealtad.index');
     Route::get('/tarjetas-lealtad/data', [TarjetasLealtadController::class, 'data'])->name('tarjetas-lealtad.data');
     Route::get('/tarjetas-lealtad/cliente/{id}', [TarjetasLealtadController::class, 'clienteHistorial'])->name('tarjetas-lealtad.cliente');
+
+    // Módulo Piloto MySonda (Fase 1 - Separado de SVM)
+    Route::get('/mysonda/resumen-operaciones', [MysondaController::class, 'index'])->name('mysonda.index');
+    Route::get('/mysonda/resumen-operaciones/data', [MysondaController::class, 'data'])->name('mysonda.data');
 });
 
 require __DIR__ . '/auth.php';

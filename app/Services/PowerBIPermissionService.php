@@ -114,6 +114,75 @@ class PowerBIPermissionService
     }
 
     /**
+     * Obtiene dinámicamente los id_valora_mas de las sucursales MYSONDA
+     * activas que ya tienen su base de datos sistema_prendario_{id} en el servidor.
+     *
+     * @return array<int>
+     */
+    public static function getActiveMysondaDbIds(): array
+    {
+        static $cachedMysondaIds = null;
+        if ($cachedMysondaIds !== null) {
+            return $cachedMysondaIds;
+        }
+
+        try {
+            $schemas = \Illuminate\Support\Facades\DB::select(
+                "SELECT SCHEMA_NAME FROM information_schema.SCHEMATA WHERE SCHEMA_NAME LIKE 'sistema_prendario_%'"
+            );
+            $existingDbIds = [];
+            foreach ($schemas as $row) {
+                $suffix = str_replace('sistema_prendario_', '', (string) $row->SCHEMA_NAME);
+                if (ctype_digit($suffix)) {
+                    $existingDbIds[(int) $suffix] = true;
+                }
+            }
+
+            $mysondaIds = Sucursal::whereNotNull('id_valora_mas')
+                ->where('activo', 1)
+                ->whereRaw("UPPER(TRIM(COALESCE(descripcion, ''))) = 'MYSONDA'")
+                ->pluck('id_valora_mas')
+                ->map(fn($id) => (int) $id)
+                ->filter(fn($id) => isset($existingDbIds[$id]))
+                ->unique()
+                ->sort()
+                ->values()
+                ->all();
+
+            $cachedMysondaIds = $mysondaIds;
+            return $cachedMysondaIds;
+        } catch (\Throwable $e) {
+            \Illuminate\Support\Facades\Log::warning('No se pudieron detectar dinámicamente las BDs MYSONDA: ' . $e->getMessage());
+            return [];
+        }
+    }
+
+    /**
+     * Devuelve los modelos Sucursal MYSONDA permitidos para el usuario autenticado.
+     */
+    public static function getPermittedMysondaSucursales(?User $user = null, $regionalUserIdFilter = null)
+    {
+        $activeIds = self::getActiveMysondaDbIds();
+        if (empty($activeIds)) {
+            return collect();
+        }
+
+        $permittedIds = self::getPermittedSucursalIds($user, $regionalUserIdFilter);
+        if (empty($permittedIds)) {
+            return collect();
+        }
+
+        $allowedIds = array_values(array_intersect($activeIds, array_map('intval', $permittedIds)));
+        if (empty($allowedIds)) {
+            return collect();
+        }
+
+        return Sucursal::whereIn('id_valora_mas', $allowedIds)
+            ->orderBy('nombre')
+            ->get();
+    }
+
+    /**
      * Check if a user can access a specific sucursal by its id_valora_mas.
      *
      * @param int|string $idValoraMas

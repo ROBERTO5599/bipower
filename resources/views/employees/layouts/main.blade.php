@@ -311,6 +311,12 @@
                         <i class="bi bi-pie-chart-fill me-2"></i>Dashboard de Gráficas
                     </a>
                 @endif
+                @if(Auth::user()->hasMysondaAccess())
+                    <a href="{{ route('mysonda.index') }}"
+                        class="list-group-item list-group-item-action {{ request()->routeIs('mysonda.*') ? 'active' : '' }}">
+                        <i class="bi bi-diagram-3-fill me-2"></i>MySonda (Operaciones)
+                    </a>
+                @endif
                 <a class="list-group-item list-group-item-action" href="{{ route('logout') }}" onclick="event.preventDefault();
                                  document.getElementById('logout-form').submit();">
                     <i class="bi bi-door-open-fill me-2" aria-hidden="true"></i>Salir

@@ -155,6 +155,18 @@ class User extends Authenticatable
     }
 
     /**
+     * Verifica acceso explícito al módulo piloto MySonda (Rol Power BI #23 en roles_user_powerbi).
+     */
+    public function hasMysondaAccess(): bool
+    {
+        if ($this->relationLoaded('rolesPowerBi')) {
+            return $this->rolesPowerBi->contains('id', 23);
+        }
+
+        return $this->rolesPowerBi()->where('roles_powerbi.id', 23)->exists();
+    }
+
+    /**
      * Retorna la URL de la primera pantalla autorizada para el usuario.
      */
     public function getFirstAuthorizedPowerBiRoute(): string

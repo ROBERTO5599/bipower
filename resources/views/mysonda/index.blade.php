@@ -1,0 +1,852 @@
+@extends('employees.layouts.main')
+
+@section('title', 'MySonda - Resumen de Operaciones y Detalle')
+
+@section('styles')
+<style>
+    .mysonda-card {
+        border: 0;
+        border-radius: 0.75rem;
+        box-shadow: 0 0.125rem 0.5rem rgba(0, 0, 0, 0.06);
+        transition: transform 0.15s ease, box-shadow 0.15s ease;
+    }
+    .mysonda-card.clickable { cursor: pointer; }
+    .mysonda-card.clickable:hover {
+        transform: translateY(-3px);
+        box-shadow: 0 0.5rem 1.25rem rgba(102, 126, 234, 0.18);
+    }
+    .mysonda-section-title {
+        font-size: 0.8rem;
+        font-weight: 700;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        border-bottom: 2px solid #667eea;
+        padding-bottom: 0.35rem;
+        margin-bottom: 0.75rem;
+        color: #343a40;
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+    }
+    .kv-row {
+        display: flex;
+        justify-content: space-between;
+        font-size: 0.88rem;
+        padding: 0.18rem 0;
+    }
+    .kv-row.total-row {
+        border-top: 1px solid #dee2e6;
+        margin-top: 0.35rem;
+        padding-top: 0.4rem;
+        font-weight: 700;
+        font-size: 0.95rem;
+    }
+    .kv-label { color: #6c757d; }
+    .kv-val { font-variant-numeric: tabular-nums; font-weight: 600; color: #212529; }
+    .table-detail th {
+        font-size: 0.78rem;
+        text-transform: uppercase;
+        white-space: nowrap;
+        background-color: #f8f9fa;
+        position: sticky;
+        top: 0;
+        z-index: 2;
+    }
+    .table-detail td {
+        font-size: 0.84rem;
+        vertical-align: middle;
+    }
+    .table-scroll {
+        max-height: 560px;
+        overflow-y: auto;
+    }
+    .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
+    #mysonda-loading {
+        position: fixed;
+        inset: 0;
+        background: rgba(255,255,255,0.78);
+        z-index: 9999;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+    }
+    .nav-pills-mysonda .nav-link {
+        color: #495057 !important;
+        font-size: 0.85rem;
+        padding: 0.45rem 0.85rem;
+        border-radius: 0.5rem;
+    }
+    .nav-pills-mysonda .nav-link.active {
+        background: linear-gradient(135deg, #667eea 0%, #764ba2 100%) !important;
+        color: #ffffff !important;
+    }
+</style>
+@endsection
+
+@section('content')
+<div id="mysonda-loading">
+    <div class="spinner-border text-primary mb-2" role="status"></div>
+    <div class="fw-semibold text-muted">Consultando sucursales MySonda en tiempo real...</div>
+</div>
+
+<div class="container-fluid py-3">
+    <!-- Encabezado -->
+    <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+        <div>
+            <h4 class="fw-bold text-dark mb-0">
+                <i class="bi bi-diagram-3-fill text-primary me-2"></i>MySonda — Resumen de Operaciones y Detalle
+            </h4>
+            <small class="text-muted">Módulo independiente Fase 1 • Datos replicados en tiempo real desde sucursales MySonda</small>
+        </div>
+        <div class="d-flex gap-2">
+            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setQuickRange('hoy')">Hoy</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setQuickRange('ayer')">Ayer</button>
+            <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setQuickRange('mes')">Mes actual</button>
+            <button type="button" class="btn btn-success btn-sm" onclick="exportActiveTabCsv()">
+                <i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportar CSV
+            </button>
+        </div>
+    </div>
+
+    <!-- Filtros -->
+    <div class="card mysonda-card mb-4">
+        <div class="card-body">
+            <form id="mysonda-filter-form" class="row g-3 align-items-end">
+                @if(auth()->check() && auth()->user()->getPbiRoleType() === 'super_admin')
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small mb-1">Regional</label>
+                    <select name="regional_user_id" id="regional_user_id" class="form-select form-select-sm"
+                        onchange="const u=new URL(window.location.href); if(this.value){u.searchParams.set('regional_user_id',this.value);}else{u.searchParams.delete('regional_user_id');} u.searchParams.delete('sucursal_id'); window.location.href=u.toString();">
+                        <option value="">-- Todos --</option>
+                        @foreach($regionales ?? [] as $reg)
+                            <option value="{{ $reg->id }}" {{ (isset($regionalUserId) && $regionalUserId == $reg->id) ? 'selected' : '' }}>
+                                {{ $reg->nombre_completo }}
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+                @endif
+
+                <div class="col-md-3">
+                    <label class="form-label fw-semibold small mb-1">Sucursal MySonda</label>
+                    <select name="sucursal_id" id="mysonda_sucursal_id" class="form-select form-select-sm">
+                        <option value="">-- Todas las Sucursales MySonda ({{ count($sucursales) }}) --</option>
+                        @foreach($sucursales as $suc)
+                            <option value="{{ $suc->id_valora_mas }}" {{ request('sucursal_id') == $suc->id_valora_mas ? 'selected' : '' }}>
+                                {{ trim($suc->nombre) }} (BD #{{ $suc->id_valora_mas }})
+                            </option>
+                        @endforeach
+                    </select>
+                </div>
+
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small mb-1">Fecha Desde</label>
+                    <input type="date" name="fecha_inicio" id="fecha_inicio" value="{{ $fechaInicio }}" class="form-control form-control-sm">
+                </div>
+
+                <div class="col-md-2">
+                    <label class="form-label fw-semibold small mb-1">Fecha Hasta</label>
+                    <input type="date" name="fecha_fin" id="fecha_fin" value="{{ $fechaFin }}" class="form-control form-control-sm">
+                </div>
+
+                <div class="col-md-3 d-flex gap-2">
+                    <button type="submit" class="btn btn-primary btn-sm flex-grow-1">
+                        <i class="bi bi-search me-1"></i>Consultar
+                    </button>
+                </div>
+            </form>
+        </div>
+    </div>
+
+    <!-- Alertas de error si alguna BD falla -->
+    <div id="mysonda-errors" class="d-none mb-3"></div>
+
+    <!-- BLOQUE 1: RESUMEN DE OPERACIONES (Espejo del reporte oficial MySonda) -->
+    <div class="row g-3 mb-4" id="resumen-grid">
+        <!-- EMPEÑOS -->
+        <div class="col-lg-4 col-md-6">
+            <div class="card mysonda-card clickable h-100" onclick="activateTab('tab-empenos')">
+                <div class="card-body">
+                    <div class="mysonda-section-title">
+                        <span><i class="bi bi-bag-plus text-primary me-1"></i>Empeños</span>
+                        <span class="badge bg-primary" id="badge-emp-cnt">0</span>
+                    </div>
+                    <div class="kv-row"><span class="kv-label">Contratos:</span><span class="kv-val" id="emp-contratos">0</span></div>
+                    <div class="kv-row"><span class="kv-label">Prendas:</span><span class="kv-val" id="emp-prendas">0</span></div>
+                    <div class="kv-row"><span class="kv-label">Avalúo:</span><span class="kv-val" id="emp-avaluo">$0.00</span></div>
+                    <div class="kv-row total-row"><span class="kv-label">Préstamo:</span><span class="kv-val text-primary" id="emp-prestamo">$0.00</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- REFRENDOS -->
+        <div class="col-lg-4 col-md-6">
+            <div class="card mysonda-card clickable h-100" onclick="activateTab('tab-refrendos')">
+                <div class="card-body">
+                    <div class="mysonda-section-title">
+                        <span><i class="bi bi-arrow-repeat text-info me-1"></i>Refrendos</span>
+                        <span class="badge bg-info text-dark" id="badge-ref-cnt">0</span>
+                    </div>
+                    <div class="kv-row"><span class="kv-label">Contratos / Prendas:</span><span class="kv-val" id="ref-contratos">0 / 0</span></div>
+                    <div class="kv-row"><span class="kv-label">Préstamo:</span><span class="kv-val" id="ref-prestamo">$0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Pago a Cuenta:</span><span class="kv-val" id="ref-pago">$0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Intereses / Descuentos:</span><span class="kv-val" id="ref-int-desc">$0.00 / $0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">IVA:</span><span class="kv-val" id="ref-iva">$0.00</span></div>
+                    <div class="kv-row total-row"><span class="kv-label">Total Cobrado:</span><span class="kv-val text-info" id="ref-total">$0.00</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- DESEMPEÑOS -->
+        <div class="col-lg-4 col-md-6">
+            <div class="card mysonda-card clickable h-100" onclick="activateTab('tab-desempenos')">
+                <div class="card-body">
+                    <div class="mysonda-section-title">
+                        <span><i class="bi bi-check2-circle text-success me-1"></i>Desempeños</span>
+                        <span class="badge bg-success" id="badge-des-cnt">0</span>
+                    </div>
+                    <div class="kv-row"><span class="kv-label">Contratos / Prendas:</span><span class="kv-val" id="des-contratos">0 / 0</span></div>
+                    <div class="kv-row"><span class="kv-label">Préstamo:</span><span class="kv-val" id="des-prestamo">$0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Intereses (Int + Alm + Otros):</span><span class="kv-val" id="des-intereses">$0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Descuentos:</span><span class="kv-val" id="des-descuentos">$0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">IVA:</span><span class="kv-val" id="des-iva">$0.00</span></div>
+                    <div class="kv-row total-row"><span class="kv-label">Total Cobrado:</span><span class="kv-val text-success" id="des-total">$0.00</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- VENTA PRENDAS -->
+        <div class="col-lg-4 col-md-6">
+            <div class="card mysonda-card clickable h-100" onclick="activateTab('tab-ventas')">
+                <div class="card-body">
+                    <div class="mysonda-section-title">
+                        <span><i class="bi bi-cart-check text-warning me-1"></i>Venta Prendas</span>
+                        <span class="badge bg-warning text-dark" id="badge-vta-cnt">0</span>
+                    </div>
+                    <div class="kv-row"><span class="kv-label">Prendas / Peso (g):</span><span class="kv-val" id="vta-prendas">0 / 0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Préstamo (Costo):</span><span class="kv-val" id="vta-prestamo">$0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Avalúo / Precio Vitrina:</span><span class="kv-val" id="vta-avaluo">$0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Utilidad Bruta:</span><span class="kv-val text-success" id="vta-utilidad">$0.00</span></div>
+                    <div class="kv-row total-row"><span class="kv-label">Ventas:</span><span class="kv-val text-dark" id="vta-total">$0.00</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- APARTADOS LIQUIDADOS -->
+        <div class="col-lg-4 col-md-6">
+            <div class="card mysonda-card clickable h-100" onclick="activateTab('tab-apliq')">
+                <div class="card-body">
+                    <div class="mysonda-section-title">
+                        <span><i class="bi bi-bookmark-check text-secondary me-1"></i>Apartados Liquidados</span>
+                        <span class="badge bg-secondary" id="badge-apliq-cnt">0</span>
+                    </div>
+                    <div class="kv-row"><span class="kv-label">Prendas / Peso (g):</span><span class="kv-val" id="apliq-prendas">0 / 0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Préstamo:</span><span class="kv-val" id="apliq-prestamo">$0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Precio:</span><span class="kv-val" id="apliq-precio">$0.00</span></div>
+                    <div class="kv-row total-row"><span class="kv-label">Abonado:</span><span class="kv-val" id="apliq-abonado">$0.00</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ABONOS / APARTADOS -->
+        <div class="col-lg-4 col-md-6">
+            <div class="card mysonda-card clickable h-100" onclick="activateTab('tab-abonos')">
+                <div class="card-body">
+                    <div class="mysonda-section-title">
+                        <span><i class="bi bi-cash-coin text-primary me-1"></i>Abonos / Apartados</span>
+                        <span class="badge bg-secondary" id="badge-abo-cnt">0</span>
+                    </div>
+                    <div class="kv-row"><span class="kv-label">Prendas / Peso (g):</span><span class="kv-val" id="abo-prendas">0 / 0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Préstamo:</span><span class="kv-val" id="abo-prestamo">$0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Precio:</span><span class="kv-val" id="abo-precio">$0.00</span></div>
+                    <div class="kv-row total-row"><span class="kv-label">Total Abonos:</span><span class="kv-val text-primary" id="abo-total">$0.00</span></div>
+                </div>
+            </div>
+        </div>
+
+        <!-- ENTRADAS VS SALIDAS (CAJA / BÓVEDA) -->
+        <div class="col-lg-6">
+            <div class="card mysonda-card clickable h-100" onclick="activateTab('tab-auxiliar')">
+                <div class="card-body">
+                    <div class="mysonda-section-title">
+                        <span><i class="bi bi-safe2 text-dark me-1"></i>Entradas vs Salidas (Caja y Bóveda)</span>
+                        <span class="small text-muted">Ver Libro Auxiliar →</span>
+                    </div>
+                    <div class="row">
+                        <div class="col-sm-6">
+                            <div class="kv-row"><span class="kv-label">Saldo Inicial Bóveda:</span><span class="kv-val" id="flu-ini-bov">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Aportación Bóveda:</span><span class="kv-val" id="flu-apo-bov">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Retiros Bóveda:</span><span class="kv-val" id="flu-ret-bov">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Dotación a Caja:</span><span class="kv-val" id="flu-dot-caja">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Retiros de Caja:</span><span class="kv-val" id="flu-ret-caja">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Cobros Tarjeta:</span><span class="kv-val" id="flu-tarj">$0.00</span></div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="kv-row"><span class="kv-label">Demasías:</span><span class="kv-val" id="flu-dem">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Entradas (Caja):</span><span class="kv-val text-success" id="flu-entradas">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Salidas (Caja):</span><span class="kv-val text-danger" id="flu-salidas">$0.00</span></div>
+                            <div class="kv-row total-row"><span class="kv-label">Efectivo Caja:</span><span class="kv-val text-primary" id="flu-ef-caja">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Efectivo Bóveda:</span><span class="kv-val" id="flu-ef-bov">$0.00</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <!-- OTROS + SNAPSHOT CARTERA E INVENTARIO -->
+        <div class="col-lg-6">
+            <div class="card mysonda-card h-100">
+                <div class="card-body">
+                    <div class="mysonda-section-title">
+                        <span><i class="bi bi-pie-chart text-primary me-1"></i>Otros Conceptos + Cartera e Inventario Actual</span>
+                    </div>
+                    <div class="row">
+                        <div class="col-sm-6">
+                            <div class="kv-row"><span class="kv-label">Reimpresiones:</span><span class="kv-val" id="otr-reimp">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Comisión Tarjetas:</span><span class="kv-val" id="otr-comtarj">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Gastos del periodo:</span><span class="kv-val text-danger" id="otr-gastos">$0.00</span></div>
+                            <hr class="my-2">
+                            <div class="kv-row"><span class="kv-label">Empeños Oro / Plata:</span><span class="kv-val" id="fam-emp-op">$0.00 / $0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Empeños Varios / Autos:</span><span class="kv-val" id="fam-emp-va">$0.00 / $0.00</span></div>
+                        </div>
+                        <div class="col-sm-6">
+                            <div class="kv-row"><span class="kv-label">Cartera Vigente:</span><span class="kv-val text-success" id="car-vigente">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Cartera Vencida:</span><span class="kv-val text-danger" id="car-vencida">$0.00</span></div>
+                            <hr class="my-2">
+                            <div class="kv-row"><span class="kv-label">Inv. Piso (Piezas):</span><span class="kv-val" id="inv-piezas">0</span></div>
+                            <div class="kv-row"><span class="kv-label">Inv. Piso (Préstamo):</span><span class="kv-val" id="inv-costo">$0.00</span></div>
+                            <div class="kv-row"><span class="kv-label">Inv. Piso (Precio Venta):</span><span class="kv-val text-primary" id="inv-precio">$0.00</span></div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- BLOQUE 2: RESUMEN POR SUCURSAL -->
+    <div class="card mysonda-card mb-4">
+        <div class="card-body">
+            <div class="mysonda-section-title">
+                <span><i class="bi bi-building text-primary me-1"></i>Comparativo por Sucursal MySonda</span>
+            </div>
+            <div class="table-responsive">
+                <table class="table table-sm table-hover table-detail mb-0">
+                    <thead>
+                        <tr>
+                            <th>Sucursal</th>
+                            <th class="num">Empeños ($)</th>
+                            <th class="num">Refrendos ($)</th>
+                            <th class="num">Desempeños ($)</th>
+                            <th class="num">Ventas ($)</th>
+                            <th class="num">Abonos Ap. ($)</th>
+                            <th class="num">Gastos ($)</th>
+                            <th class="num">Entradas Caja</th>
+                            <th class="num">Salidas Caja</th>
+                            <th class="num">Efectivo Caja</th>
+                            <th class="num">Cartera Activa</th>
+                        </tr>
+                    </thead>
+                    <tbody id="tbody-sucursales">
+                        <tr><td colspan="11" class="text-center text-muted py-3">Sin datos</td></tr>
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    </div>
+
+    <!-- BLOQUE 3: DETALLE DE TODOS LOS MOVIMIENTOS -->
+    <div class="card mysonda-card">
+        <div class="card-body">
+            <div class="d-flex flex-wrap justify-content-between align-items-center mb-3 gap-2">
+                <h5 class="fw-bold mb-0">
+                    <i class="bi bi-list-ul text-primary me-2"></i>Detalle de Todos los Movimientos
+                </h5>
+                <div class="d-flex gap-2 align-items-center">
+                    <div class="input-group input-group-sm" style="width: 280px;">
+                        <span class="input-group-text bg-white"><i class="bi bi-search"></i></span>
+                        <input type="text" id="detail-search" class="form-control" placeholder="Buscar folio, cliente, artículo, cuenta...">
+                    </div>
+                </div>
+            </div>
+
+            <ul class="nav nav-pills nav-pills-mysonda flex-wrap gap-1 mb-3" id="detail-tabs" role="tablist">
+                <li class="nav-item"><button class="nav-link active" data-tab="tab-unificado" type="button">Todos (<span id="cnt-unificado">0</span>)</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="tab-empenos" type="button">Empeños (<span id="cnt-empenos">0</span>)</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="tab-refrendos" type="button">Refrendos (<span id="cnt-refrendos">0</span>)</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="tab-desempenos" type="button">Desempeños (<span id="cnt-desempenos">0</span>)</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="tab-ventas" type="button">Venta Prendas (<span id="cnt-ventas">0</span>)</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="tab-apliq" type="button">Ap. Liquidados (<span id="cnt-apliq">0</span>)</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="tab-abonos" type="button">Abonos/Apartados (<span id="cnt-abonos">0</span>)</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="tab-otros" type="button">Gastos / Tarjetas / Reimp. (<span id="cnt-otros">0</span>)</button></li>
+                <li class="nav-item"><button class="nav-link" data-tab="tab-auxiliar" type="button">Libro Auxiliar (<span id="cnt-auxiliar">0</span>)</button></li>
+            </ul>
+
+            <div class="table-responsive table-scroll border rounded">
+                <table class="table table-sm table-striped table-hover table-detail mb-0" id="detail-table">
+                    <thead id="detail-thead"></thead>
+                    <tbody id="detail-tbody"></tbody>
+                    <tfoot id="detail-tfoot" class="table-light fw-bold"></tfoot>
+                </table>
+            </div>
+        </div>
+    </div>
+</div>
+@endsection
+
+@section('scripts')
+<script>
+let currentPayload = null;
+let activeTabKey = 'tab-unificado';
+
+const fmtMoney = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+const fmtNum = (n, dec = 0) => Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
+function escHtml(v) {
+    return String(v ?? '')
+        .replace(/&/g, '&amp;')
+        .replace(/</g, '&lt;')
+        .replace(/>/g, '&gt;')
+        .replace(/"/g, '&quot;')
+        .replace(/'/g, '&#39;');
+}
+
+function setQuickRange(preset) {
+    const today = new Date();
+    const toIso = (d) => d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    let d1 = new Date(today), d2 = new Date(today);
+    if (preset === 'ayer') {
+        d1.setDate(today.getDate() - 1);
+        d2.setDate(today.getDate() - 1);
+    } else if (preset === 'mes') {
+        d1 = new Date(today.getFullYear(), today.getMonth(), 1);
+    }
+    document.getElementById('fecha_inicio').value = toIso(d1);
+    document.getElementById('fecha_fin').value = toIso(d2);
+    loadMysondaData();
+}
+
+function activateTab(tabKey) {
+    activeTabKey = tabKey;
+    document.querySelectorAll('#detail-tabs .nav-link').forEach(btn => {
+        btn.classList.toggle('active', btn.dataset.tab === tabKey);
+    });
+    renderActiveDetailTable();
+    document.getElementById('detail-tabs').scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+}
+
+async function loadMysondaData() {
+    const overlay = document.getElementById('mysonda-loading');
+    overlay.style.display = 'flex';
+
+    const params = new URLSearchParams();
+    const suc = document.getElementById('mysonda_sucursal_id').value;
+    const f1 = document.getElementById('fecha_inicio').value;
+    const f2 = document.getElementById('fecha_fin').value;
+    const regEl = document.getElementById('regional_user_id');
+
+    if (suc) params.set('sucursal_id', suc);
+    if (f1) params.set('fecha_inicio', f1);
+    if (f2) params.set('fecha_fin', f2);
+    if (regEl && regEl.value) params.set('regional_user_id', regEl.value);
+
+    try {
+        const res = await fetch(`{{ route('mysonda.data') }}?${params.toString()}`, {
+            headers: { 'Accept': 'application/json' }
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        currentPayload = await res.json();
+        renderDashboard(currentPayload);
+    } catch (err) {
+        const errBox = document.getElementById('mysonda-errors');
+        errBox.className = 'alert alert-danger';
+        errBox.textContent = 'Error cargando datos de MySonda: ' + err.message;
+    } finally {
+        overlay.style.display = 'none';
+    }
+}
+
+function renderDashboard(data) {
+    const errBox = document.getElementById('mysonda-errors');
+    if (data.errores && data.errores.length > 0) {
+        errBox.className = 'alert alert-warning';
+        errBox.innerHTML = '<strong>Avisos:</strong> ' + data.errores.map(e => `${escHtml(e.sucursal)} (${escHtml(e.db)}): ${escHtml(e.error)}`).join(' | ');
+    } else {
+        errBox.className = 'd-none';
+        errBox.innerHTML = '';
+    }
+
+    const r = data.resumen;
+    if (!r) return;
+
+    // Empeños
+    document.getElementById('badge-emp-cnt').textContent = fmtNum(r.empenos.contratos);
+    document.getElementById('emp-contratos').textContent = fmtNum(r.empenos.contratos);
+    document.getElementById('emp-prendas').textContent = fmtNum(r.empenos.prendas);
+    document.getElementById('emp-avaluo').textContent = fmtMoney(r.empenos.avaluo);
+    document.getElementById('emp-prestamo').textContent = fmtMoney(r.empenos.prestamo);
+
+    // Refrendos
+    document.getElementById('badge-ref-cnt').textContent = fmtNum(r.refrendos.contratos);
+    document.getElementById('ref-contratos').textContent = `${fmtNum(r.refrendos.contratos)} / ${fmtNum(r.refrendos.prendas)}`;
+    document.getElementById('ref-prestamo').textContent = fmtMoney(r.refrendos.prestamo);
+    document.getElementById('ref-pago').textContent = fmtMoney(r.refrendos.pago_cuenta);
+    document.getElementById('ref-int-desc').textContent = `${fmtMoney(r.refrendos.intereses)} / ${fmtMoney(r.refrendos.descuentos)}`;
+    document.getElementById('ref-iva').textContent = fmtMoney(r.refrendos.iva);
+    document.getElementById('ref-total').textContent = fmtMoney(r.refrendos.total_cobrado);
+
+    // Desempeños
+    document.getElementById('badge-des-cnt').textContent = fmtNum(r.desempenos.contratos);
+    document.getElementById('des-contratos').textContent = `${fmtNum(r.desempenos.contratos)} / ${fmtNum(r.desempenos.prendas)}`;
+    document.getElementById('des-prestamo').textContent = fmtMoney(r.desempenos.prestamo);
+    document.getElementById('des-intereses').textContent = fmtMoney(r.desempenos.intereses);
+    document.getElementById('des-descuentos').textContent = fmtMoney(r.desempenos.descuentos);
+    document.getElementById('des-iva').textContent = fmtMoney(r.desempenos.iva);
+    document.getElementById('des-total').textContent = fmtMoney(r.desempenos.total_cobrado);
+
+    // Venta Prendas
+    document.getElementById('badge-vta-cnt').textContent = fmtNum(r.venta_prendas.prendas);
+    document.getElementById('vta-prendas').textContent = `${fmtNum(r.venta_prendas.prendas)} / ${fmtNum(r.venta_prendas.peso, 2)}`;
+    document.getElementById('vta-prestamo').textContent = fmtMoney(r.venta_prendas.prestamo);
+    document.getElementById('vta-avaluo').textContent = fmtMoney(r.venta_prendas.avaluo);
+    document.getElementById('vta-utilidad').textContent = fmtMoney(r.venta_prendas.utilidad);
+    document.getElementById('vta-total').textContent = fmtMoney(r.venta_prendas.ventas);
+
+    // Apartados Liquidados
+    document.getElementById('badge-apliq-cnt').textContent = fmtNum(r.apartados_liquidados.prendas);
+    document.getElementById('apliq-prendas').textContent = `${fmtNum(r.apartados_liquidados.prendas)} / ${fmtNum(r.apartados_liquidados.peso, 2)}`;
+    document.getElementById('apliq-prestamo').textContent = fmtMoney(r.apartados_liquidados.prestamo);
+    document.getElementById('apliq-precio').textContent = fmtMoney(r.apartados_liquidados.precio);
+    document.getElementById('apliq-abonado').textContent = fmtMoney(r.apartados_liquidados.abonado);
+
+    // Abonos / Apartados
+    document.getElementById('badge-abo-cnt').textContent = fmtNum(r.abonos_apartados.prendas);
+    document.getElementById('abo-prendas').textContent = `${fmtNum(r.abonos_apartados.prendas)} / ${fmtNum(r.abonos_apartados.peso, 2)}`;
+    document.getElementById('abo-prestamo').textContent = fmtMoney(r.abonos_apartados.prestamo);
+    document.getElementById('abo-precio').textContent = fmtMoney(r.abonos_apartados.precio);
+    document.getElementById('abo-total').textContent = fmtMoney(r.abonos_apartados.total);
+
+    // Flujo Caja y Bóveda
+    document.getElementById('flu-ini-bov').textContent = fmtMoney(r.flujo.saldo_inicial_boveda);
+    document.getElementById('flu-apo-bov').textContent = fmtMoney(r.flujo.aportacion_boveda);
+    document.getElementById('flu-ret-bov').textContent = fmtMoney(r.flujo.retiros_boveda);
+    document.getElementById('flu-dot-caja').textContent = fmtMoney(r.flujo.dotacion_caja);
+    document.getElementById('flu-ret-caja').textContent = fmtMoney(r.flujo.retiros_caja);
+    document.getElementById('flu-tarj').textContent = fmtMoney(r.flujo.cobros_tarjeta);
+    document.getElementById('flu-dem').textContent = fmtMoney(r.flujo.demasias);
+    document.getElementById('flu-entradas').textContent = fmtMoney(r.flujo.entradas);
+    document.getElementById('flu-salidas').textContent = fmtMoney(r.flujo.salidas);
+    document.getElementById('flu-ef-caja').textContent = fmtMoney(r.flujo.efectivo_caja);
+    document.getElementById('flu-ef-bov').textContent = fmtMoney(r.flujo.efectivo_boveda);
+
+    // Otros + Cartera + Inventario
+    document.getElementById('otr-reimp').textContent = `${fmtNum(r.reimpresiones.cantidad)} (${fmtMoney(r.reimpresiones.total)})`;
+    document.getElementById('otr-comtarj').textContent = `${fmtNum(r.comision_tarjetas.cantidad)} (${fmtMoney(r.comision_tarjetas.total)})`;
+    document.getElementById('otr-gastos').textContent = `${fmtNum(r.gastos.cantidad)} (${fmtMoney(r.gastos.importe)})`;
+    document.getElementById('fam-emp-op').textContent = `${fmtMoney(r.familias_empenos.Oro)} / ${fmtMoney(r.familias_empenos.Plata)}`;
+    document.getElementById('fam-emp-va').textContent = `${fmtMoney(r.familias_empenos.Varios)} / ${fmtMoney(r.familias_empenos.Autos)}`;
+
+    document.getElementById('car-vigente').textContent = `${fmtMoney(r.cartera.vigente)} (${fmtNum(r.cartera.contratos_vigentes)})`;
+    document.getElementById('car-vencida').textContent = `${fmtMoney(r.cartera.vencida)} (${fmtNum(r.cartera.contratos_vencidos)})`;
+    document.getElementById('inv-piezas').textContent = fmtNum(r.inventario_piso.piezas);
+    document.getElementById('inv-costo').textContent = fmtMoney(r.inventario_piso.costo);
+    document.getElementById('inv-precio').textContent = fmtMoney(r.inventario_piso.precio_venta);
+
+    // Comparativo por sucursal
+    const tbodySuc = document.getElementById('tbody-sucursales');
+    if (!data.por_sucursal || data.por_sucursal.length === 0) {
+        tbodySuc.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-3">Sin sucursales</td></tr>';
+    } else {
+        tbodySuc.innerHTML = data.por_sucursal.map(s => {
+            const sr = s.resumen;
+            const carteraTotal = (sr.cartera.vigente || 0) + (sr.cartera.vencida || 0);
+            return `<tr>
+                <td class="fw-semibold">${escHtml(s.nombre)} <small class="text-muted">(#${s.id_valora_mas})</small></td>
+                <td class="num">${fmtMoney(sr.empenos.prestamo)} <small class="text-muted">(${sr.empenos.contratos})</small></td>
+                <td class="num">${fmtMoney(sr.refrendos.total_cobrado)} <small class="text-muted">(${sr.refrendos.contratos})</small></td>
+                <td class="num">${fmtMoney(sr.desempenos.total_cobrado)} <small class="text-muted">(${sr.desempenos.contratos})</small></td>
+                <td class="num">${fmtMoney(sr.venta_prendas.ventas)} <small class="text-muted">(${sr.venta_prendas.prendas})</small></td>
+                <td class="num">${fmtMoney(sr.abonos_apartados.total)}</td>
+                <td class="num text-danger">${fmtMoney(sr.gastos.importe)}</td>
+                <td class="num text-success">${fmtMoney(sr.flujo.entradas)}</td>
+                <td class="num text-danger">${fmtMoney(sr.flujo.salidas)}</td>
+                <td class="num fw-bold text-primary">${fmtMoney(sr.flujo.efectivo_caja)}</td>
+                <td class="num">${fmtMoney(carteraTotal)}</td>
+            </tr>`;
+        }).join('');
+    }
+
+    // Contadores de pestañas
+    const d = data.detalles || {};
+    document.getElementById('cnt-unificado').textContent = (d.unificado || []).length;
+    document.getElementById('cnt-empenos').textContent = (d.empenos || []).length;
+    document.getElementById('cnt-refrendos').textContent = (d.refrendos || []).length;
+    document.getElementById('cnt-desempenos').textContent = (d.desempenos || []).length;
+    document.getElementById('cnt-ventas').textContent = (d.ventas || []).length;
+    document.getElementById('cnt-apliq').textContent = (d.apartados_liquidados || []).length;
+    document.getElementById('cnt-abonos').textContent = (d.abonos || []).length;
+    document.getElementById('cnt-otros').textContent = (d.otros || []).length;
+    document.getElementById('cnt-auxiliar').textContent = (d.auxiliar || []).length;
+
+    renderActiveDetailTable();
+}
+
+function getTabConfig(tabKey) {
+    const d = (currentPayload && currentPayload.detalles) || {};
+    switch (tabKey) {
+        case 'tab-empenos':
+            return {
+                rows: d.empenos || [],
+                headers: ['Fecha', 'Sucursal', 'Contrato', 'Folio', 'Cliente', 'Familia', 'Prendas', 'Artículos', 'Peso', 'Avalúo', 'Préstamo', 'Valuador'],
+                rowHtml: r => `<tr>
+                    <td class="text-nowrap">${escHtml(r.fecha)}</td>
+                    <td>${escHtml(r.sucursal)}</td>
+                    <td>${escHtml(r.contrato)}</td>
+                    <td>${escHtml(r.folio)}</td>
+                    <td>${escHtml(r.cliente)}</td>
+                    <td><span class="badge bg-light text-dark border">${escHtml(r.familia)}</span></td>
+                    <td class="num">${fmtNum(r.prendas)}</td>
+                    <td>${escHtml(r.articulos)}</td>
+                    <td class="num">${fmtNum(r.peso, 2)}</td>
+                    <td class="num">${fmtMoney(r.avaluo)}</td>
+                    <td class="num fw-bold text-primary">${fmtMoney(r.prestamo)}</td>
+                    <td>${escHtml(r.valuador)}</td>
+                </tr>`,
+                csvRow: r => [r.fecha, r.sucursal, r.contrato, r.folio, r.cliente, r.familia, r.prendas, r.articulos, r.peso, r.avaluo, r.prestamo, r.valuador],
+                totals: rows => `<tr><td colspan="6">TOTAL (${rows.length} empeños)</td><td class="num">${fmtNum(sum(rows,'prendas'))}</td><td></td><td class="num">${fmtNum(sum(rows,'peso'),2)}</td><td class="num">${fmtMoney(sum(rows,'avaluo'))}</td><td class="num text-primary">${fmtMoney(sum(rows,'prestamo'))}</td><td></td></tr>`
+            };
+
+        case 'tab-refrendos':
+            return {
+                rows: d.refrendos || [],
+                headers: ['Fecha', 'Sucursal', 'Contrato', 'Folio', 'Cliente', 'Familia', 'Prendas', 'Préstamo', 'Pago Cuenta', 'Intereses', 'Descuento', 'IVA', 'Total Cobrado'],
+                rowHtml: r => `<tr>
+                    <td class="text-nowrap">${escHtml(r.fecha)}</td>
+                    <td>${escHtml(r.sucursal)}</td>
+                    <td>${escHtml(r.contrato)}</td>
+                    <td>${escHtml(r.folio)}</td>
+                    <td>${escHtml(r.cliente)}</td>
+                    <td><span class="badge bg-light text-dark border">${escHtml(r.familia)}</span></td>
+                    <td class="num">${fmtNum(r.prendas)}</td>
+                    <td class="num">${fmtMoney(r.prestamo)}</td>
+                    <td class="num">${fmtMoney(r.pago_cuenta)}</td>
+                    <td class="num">${fmtMoney(r.intereses)}</td>
+                    <td class="num">${fmtMoney(r.descuento)}</td>
+                    <td class="num">${fmtMoney(r.iva)}</td>
+                    <td class="num fw-bold text-info">${fmtMoney(r.total)}</td>
+                </tr>`,
+                csvRow: r => [r.fecha, r.sucursal, r.contrato, r.folio, r.cliente, r.familia, r.prendas, r.prestamo, r.pago_cuenta, r.intereses, r.descuento, r.iva, r.total],
+                totals: rows => `<tr><td colspan="6">TOTAL (${rows.length} refrendos)</td><td class="num">${fmtNum(sum(rows,'prendas'))}</td><td class="num">${fmtMoney(sum(rows,'prestamo'))}</td><td class="num">${fmtMoney(sum(rows,'pago_cuenta'))}</td><td class="num">${fmtMoney(sum(rows,'intereses'))}</td><td class="num">${fmtMoney(sum(rows,'descuento'))}</td><td class="num">${fmtMoney(sum(rows,'iva'))}</td><td class="num text-info">${fmtMoney(sum(rows,'total'))}</td></tr>`
+            };
+
+        case 'tab-desempenos':
+            return {
+                rows: d.desempenos || [],
+                headers: ['Fecha', 'Sucursal', 'Contrato', 'Folio', 'Cliente', 'Familia', 'Prendas', 'Préstamo', 'Intereses', 'Descuento', 'IVA', 'Total Cobrado'],
+                rowHtml: r => `<tr>
+                    <td class="text-nowrap">${escHtml(r.fecha)}</td>
+                    <td>${escHtml(r.sucursal)}</td>
+                    <td>${escHtml(r.contrato)}</td>
+                    <td>${escHtml(r.folio)}</td>
+                    <td>${escHtml(r.cliente)}</td>
+                    <td><span class="badge bg-light text-dark border">${escHtml(r.familia)}</span></td>
+                    <td class="num">${fmtNum(r.prendas)}</td>
+                    <td class="num">${fmtMoney(r.prestamo)}</td>
+                    <td class="num">${fmtMoney(r.intereses)}</td>
+                    <td class="num">${fmtMoney(r.descuento)}</td>
+                    <td class="num">${fmtMoney(r.iva)}</td>
+                    <td class="num fw-bold text-success">${fmtMoney(r.total)}</td>
+                </tr>`,
+                csvRow: r => [r.fecha, r.sucursal, r.contrato, r.folio, r.cliente, r.familia, r.prendas, r.prestamo, r.intereses, r.descuento, r.iva, r.total],
+                totals: rows => `<tr><td colspan="6">TOTAL (${rows.length} desempeños)</td><td class="num">${fmtNum(sum(rows,'prendas'))}</td><td class="num">${fmtMoney(sum(rows,'prestamo'))}</td><td class="num">${fmtMoney(sum(rows,'intereses'))}</td><td class="num">${fmtMoney(sum(rows,'descuento'))}</td><td class="num">${fmtMoney(sum(rows,'iva'))}</td><td class="num text-success">${fmtMoney(sum(rows,'total'))}</td></tr>`
+            };
+
+        case 'tab-ventas':
+            return {
+                rows: d.ventas || [],
+                headers: ['Fecha', 'Sucursal', 'Folio', 'Cliente', 'Código', 'Artículo', 'Familia', 'Peso', 'Préstamo', 'Avalúo', 'Desc.', 'Venta', 'Utilidad'],
+                rowHtml: r => `<tr>
+                    <td class="text-nowrap">${escHtml(r.fecha)}</td>
+                    <td>${escHtml(r.sucursal)}</td>
+                    <td>${escHtml(r.folio)}</td>
+                    <td>${escHtml(r.cliente)}</td>
+                    <td><code>${escHtml(r.codigo)}</code></td>
+                    <td>${escHtml(r.articulo)}</td>
+                    <td><span class="badge bg-light text-dark border">${escHtml(r.familia)}</span></td>
+                    <td class="num">${fmtNum(r.peso, 2)}</td>
+                    <td class="num">${fmtMoney(r.prestamo)}</td>
+                    <td class="num">${fmtMoney(r.avaluo)}</td>
+                    <td class="num">${fmtMoney(r.descuento)}</td>
+                    <td class="num fw-bold">${fmtMoney(r.venta)}</td>
+                    <td class="num text-success">${fmtMoney(r.utilidad)}</td>
+                </tr>`,
+                csvRow: r => [r.fecha, r.sucursal, r.folio, r.cliente, r.codigo, r.articulo, r.familia, r.peso, r.prestamo, r.avaluo, r.descuento, r.venta, r.utilidad],
+                totals: rows => `<tr><td colspan="7">TOTAL (${rows.length} prendas vendidas)</td><td class="num">${fmtNum(sum(rows,'peso'),2)}</td><td class="num">${fmtMoney(sum(rows,'prestamo'))}</td><td class="num">${fmtMoney(sum(rows,'avaluo'))}</td><td class="num">${fmtMoney(sum(rows,'descuento'))}</td><td class="num">${fmtMoney(sum(rows,'venta'))}</td><td class="num text-success">${fmtMoney(sum(rows,'utilidad'))}</td></tr>`
+            };
+
+        case 'tab-apliq':
+            return {
+                rows: d.apartados_liquidados || [],
+                headers: ['Fecha Liquidación', 'Fecha Alta', 'Sucursal', 'Folio', 'Cliente', 'Prendas', 'Artículos', 'Préstamo', 'Precio', 'Abonado'],
+                rowHtml: r => `<tr>
+                    <td class="text-nowrap">${escHtml(r.fecha)}</td>
+                    <td class="text-nowrap">${escHtml(r.fecha_alta)}</td>
+                    <td>${escHtml(r.sucursal)}</td>
+                    <td>${escHtml(r.folio)}</td>
+                    <td>${escHtml(r.cliente)}</td>
+                    <td class="num">${fmtNum(r.prendas)}</td>
+                    <td>${escHtml(r.articulos)}</td>
+                    <td class="num">${fmtMoney(r.prestamo)}</td>
+                    <td class="num">${fmtMoney(r.precio)}</td>
+                    <td class="num fw-bold">${fmtMoney(r.abonado)}</td>
+                </tr>`,
+                csvRow: r => [r.fecha, r.fecha_alta, r.sucursal, r.folio, r.cliente, r.prendas, r.articulos, r.prestamo, r.precio, r.abonado],
+                totals: rows => `<tr><td colspan="5">TOTAL (${rows.length} apartados liquidados)</td><td class="num">${fmtNum(sum(rows,'prendas'))}</td><td></td><td class="num">${fmtMoney(sum(rows,'prestamo'))}</td><td class="num">${fmtMoney(sum(rows,'precio'))}</td><td class="num">${fmtMoney(sum(rows,'abonado'))}</td></tr>`
+            };
+
+        case 'tab-abonos':
+            return {
+                rows: d.abonos || [],
+                headers: ['Fecha', 'Sucursal', 'Folio Abono', 'Folio Ap.', 'Cliente', 'Artículos', 'Préstamo', 'Precio', 'Abono', 'Efectivo', 'Tarjeta', 'Saldo'],
+                rowHtml: r => `<tr>
+                    <td class="text-nowrap">${escHtml(r.fecha)}</td>
+                    <td>${escHtml(r.sucursal)}</td>
+                    <td>${escHtml(r.folio_abono)}</td>
+                    <td>${escHtml(r.folio_venta)}</td>
+                    <td>${escHtml(r.cliente)}</td>
+                    <td>${escHtml(r.articulos)}</td>
+                    <td class="num">${fmtMoney(r.prestamo)}</td>
+                    <td class="num">${fmtMoney(r.precio)}</td>
+                    <td class="num fw-bold text-primary">${fmtMoney(r.importe)}</td>
+                    <td class="num">${fmtMoney(r.efectivo)}</td>
+                    <td class="num">${fmtMoney(r.tarjeta)}</td>
+                    <td class="num">${fmtMoney(r.saldo)}</td>
+                </tr>`,
+                csvRow: r => [r.fecha, r.sucursal, r.folio_abono, r.folio_venta, r.cliente, r.articulos, r.prestamo, r.precio, r.importe, r.efectivo, r.tarjeta, r.saldo],
+                totals: rows => `<tr><td colspan="6">TOTAL (${rows.length} abonos)</td><td class="num">${fmtMoney(sum(rows,'prestamo'))}</td><td class="num">${fmtMoney(sum(rows,'precio'))}</td><td class="num text-primary">${fmtMoney(sum(rows,'importe'))}</td><td class="num">${fmtMoney(sum(rows,'efectivo'))}</td><td class="num">${fmtMoney(sum(rows,'tarjeta'))}</td><td></td></tr>`
+            };
+
+        case 'tab-otros':
+            return {
+                rows: d.otros || [],
+                headers: ['Fecha', 'Sucursal', 'Categoría', 'Folio', 'Concepto', 'Importe', 'IVA', 'Total'],
+                rowHtml: r => `<tr>
+                    <td class="text-nowrap">${escHtml(r.fecha)}</td>
+                    <td>${escHtml(r.sucursal)}</td>
+                    <td><span class="badge bg-secondary">${escHtml(r.categoria)}</span></td>
+                    <td>${escHtml(r.folio)}</td>
+                    <td>${escHtml(r.concepto)}</td>
+                    <td class="num">${fmtMoney(r.importe)}</td>
+                    <td class="num">${fmtMoney(r.iva)}</td>
+                    <td class="num fw-bold">${fmtMoney(r.total)}</td>
+                </tr>`,
+                csvRow: r => [r.fecha, r.sucursal, r.categoria, r.folio, r.concepto, r.importe, r.iva, r.total],
+                totals: rows => `<tr><td colspan="5">TOTAL (${rows.length} registros)</td><td class="num">${fmtMoney(sum(rows,'importe'))}</td><td class="num">${fmtMoney(sum(rows,'iva'))}</td><td class="num">${fmtMoney(sum(rows,'total'))}</td></tr>`
+            };
+
+        case 'tab-auxiliar':
+            return {
+                rows: d.auxiliar || [],
+                headers: ['Fecha / Hora', 'Sucursal', 'Mov.', 'Folio', 'Ini.', 'Concepto', 'Cuenta', 'Descripción Cuenta', 'Tipo', 'Importe'],
+                rowHtml: r => `<tr>
+                    <td class="text-nowrap">${escHtml(r.fecha)}</td>
+                    <td>${escHtml(r.sucursal)}</td>
+                    <td>${escHtml(r.movimiento)}</td>
+                    <td>${escHtml(r.folio)}</td>
+                    <td>${escHtml(r.iniciales)}</td>
+                    <td>${escHtml(r.concepto)}</td>
+                    <td><code>${escHtml(r.cuenta)}</code></td>
+                    <td>${escHtml(r.cuenta_desc)}</td>
+                    <td><span class="badge ${r.tipo === 'CARGO' ? 'bg-success' : 'bg-danger'}">${escHtml(r.tipo)}</span></td>
+                    <td class="num fw-bold">${fmtMoney(r.importe)}</td>
+                </tr>`,
+                csvRow: r => [r.fecha, r.sucursal, r.movimiento, r.folio, r.iniciales, r.concepto, r.cuenta, r.cuenta_desc, r.tipo, r.importe],
+                totals: rows => `<tr><td colspan="9">TOTAL ASIENTOS (${rows.length})</td><td class="num">${fmtMoney(sum(rows,'importe'))}</td></tr>`
+            };
+
+        default: // tab-unificado
+            return {
+                rows: d.unificado || [],
+                headers: ['Fecha / Hora', 'Sucursal', 'Operación', 'Folio', 'Cliente / Concepto', 'Detalle', 'Flujo', 'Préstamo', 'Intereses', 'IVA', 'Importe', 'Método'],
+                rowHtml: r => `<tr>
+                    <td class="text-nowrap">${escHtml(r.fecha)}</td>
+                    <td>${escHtml(r.sucursal)}</td>
+                    <td><span class="badge bg-${escHtml(r.badge)}">${escHtml(r.tipo)}</span></td>
+                    <td class="text-nowrap">${escHtml(r.folio)}</td>
+                    <td>${escHtml(r.cliente_concepto)}</td>
+                    <td>${escHtml(r.detalle)}</td>
+                    <td><span class="badge ${r.flujo === 'ENTRADA' ? 'bg-success-subtle text-success' : 'bg-danger-subtle text-danger'}">${escHtml(r.flujo)}</span></td>
+                    <td class="num">${fmtMoney(r.prestamo)}</td>
+                    <td class="num">${fmtMoney(r.intereses)}</td>
+                    <td class="num">${fmtMoney(r.iva)}</td>
+                    <td class="num fw-bold ${r.flujo === 'ENTRADA' ? 'text-success' : 'text-danger'}">${fmtMoney(r.importe)}</td>
+                    <td>${escHtml(r.metodo)}</td>
+                </tr>`,
+                csvRow: r => [r.fecha, r.sucursal, r.tipo, r.folio, r.cliente_concepto, r.detalle, r.flujo, r.prestamo, r.intereses, r.iva, r.importe, r.metodo],
+                totals: rows => {
+                    const ent = rows.filter(x => x.flujo === 'ENTRADA').reduce((a, b) => a + Number(b.importe || 0), 0);
+                    const sal = rows.filter(x => x.flujo === 'SALIDA').reduce((a, b) => a + Number(b.importe || 0), 0);
+                    return `<tr><td colspan="7">TOTAL (${rows.length} movimientos) • Entradas: ${fmtMoney(ent)} | Salidas: ${fmtMoney(sal)}</td><td class="num">${fmtMoney(sum(rows,'prestamo'))}</td><td class="num">${fmtMoney(sum(rows,'intereses'))}</td><td class="num">${fmtMoney(sum(rows,'iva'))}</td><td class="num">${fmtMoney(ent - sal)}</td><td>Neto</td></tr>`;
+                }
+            };
+    }
+}
+
+function sum(rows, field) {
+    return rows.reduce((acc, r) => acc + Number(r[field] || 0), 0);
+}
+
+function getFilteredRows(cfg) {
+    const q = (document.getElementById('detail-search').value || '').trim().toLowerCase();
+    if (!q) return cfg.rows;
+    return cfg.rows.filter(r => JSON.stringify(r).toLowerCase().includes(q));
+}
+
+function renderActiveDetailTable() {
+    const cfg = getTabConfig(activeTabKey);
+    const rows = getFilteredRows(cfg);
+    document.getElementById('detail-thead').innerHTML = '<tr>' + cfg.headers.map(h => `<th>${escHtml(h)}</th>`).join('') + '</tr>';
+
+    const tbody = document.getElementById('detail-tbody');
+    const tfoot = document.getElementById('detail-tfoot');
+
+    if (rows.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="${cfg.headers.length}" class="text-center text-muted py-4">Sin movimientos en este rango / filtro.</td></tr>`;
+        tfoot.innerHTML = '';
+        return;
+    }
+
+    tbody.innerHTML = rows.map(cfg.rowHtml).join('');
+    tfoot.innerHTML = cfg.totals(rows);
+}
+
+function exportActiveTabCsv() {
+    if (!currentPayload) return;
+    const cfg = getTabConfig(activeTabKey);
+    const rows = getFilteredRows(cfg);
+    const escapeCsv = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
+    const lines = [cfg.headers.map(escapeCsv).join(',')];
+    rows.forEach(r => lines.push(cfg.csvRow(r).map(escapeCsv).join(',')));
+
+    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mysonda_${activeTabKey}_${document.getElementById('fecha_inicio').value}_${document.getElementById('fecha_fin').value}.csv`;
+    a.click();
+    URL.revokeObjectURL(url);
+}
+
+document.addEventListener('DOMContentLoaded', () => {
+    document.querySelectorAll('#detail-tabs .nav-link').forEach(btn => {
+        btn.addEventListener('click', () => activateTab(btn.dataset.tab));
+    });
+    document.getElementById('detail-search').addEventListener('input', renderActiveDetailTable);
+    document.getElementById('mysonda-filter-form').addEventListener('submit', (e) => {
+        e.preventDefault();
+        loadMysondaData();
+    });
+    loadMysondaData();
+});
+</script>
+@endsection
