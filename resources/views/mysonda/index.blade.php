@@ -346,6 +346,7 @@
                             <th>Sucursal</th>
                             <th class="num">Empeños ($)</th>
                             <th class="num">Refrendos ($)</th>
+                            <th class="num">Refrendo (Préstamo + Intereses)</th>
                             <th class="num">Desempeños ($)</th>
                             <th class="num">Ventas ($)</th>
                             <th class="num">Abonos Ap. ($)</th>
@@ -357,7 +358,7 @@
                         </tr>
                     </thead>
                     <tbody id="tbody-sucursales">
-                        <tr><td colspan="11" class="text-center text-muted py-3">Sin datos</td></tr>
+                        <tr><td colspan="12" class="text-center text-muted py-3">Sin datos</td></tr>
                     </tbody>
                     <tfoot id="tfoot-sucursales" class="table-light fw-bold border-top border-2"></tfoot>
                 </table>
@@ -415,6 +416,16 @@ let ventasFilterFamilia = '';
 
 const fmtMoney = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtNum = (n, dec = 0) => Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: dec, maximumFractionDigits: dec });
+
+function calcRefrendoPrestamoIntereses(sr) {
+    return Number(sr.refrendos.prestamo || 0)
+        + Number(sr.refrendos.intereses || 0)
+        + Number(sr.refrendos.iva || 0)
+        - Number(sr.refrendos.descuentos || 0)
+        + Number(sr.desempenos.intereses || 0)
+        + Number(sr.desempenos.iva || 0)
+        - Number(sr.desempenos.descuentos || 0);
+}
 
 function escHtml(v) {
     return String(v ?? '')
@@ -570,12 +581,13 @@ function renderDashboard(data) {
     const tbodySuc = document.getElementById('tbody-sucursales');
     const tfootSuc = document.getElementById('tfoot-sucursales');
     if (!data.por_sucursal || data.por_sucursal.length === 0) {
-        tbodySuc.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-3">Sin sucursales</td></tr>';
+        tbodySuc.innerHTML = '<tr><td colspan="12" class="text-center text-muted py-3">Sin sucursales</td></tr>';
         tfootSuc.innerHTML = '';
     } else {
         const tot = {
             empMonto: 0, empCnt: 0,
             refMonto: 0, refCnt: 0,
+            refPrestInt: 0,
             desMonto: 0, desCnt: 0,
             vtaMonto: 0, vtaCnt: 0,
             abonos: 0, gastos: 0,
@@ -586,11 +598,13 @@ function renderDashboard(data) {
         tbodySuc.innerHTML = data.por_sucursal.map(s => {
             const sr = s.resumen;
             const carteraTotal = (sr.cartera.vigente || 0) + (sr.cartera.vencida || 0);
+            const refPrestInt = calcRefrendoPrestamoIntereses(sr);
 
             tot.empMonto += Number(sr.empenos.prestamo || 0);
             tot.empCnt += Number(sr.empenos.contratos || 0);
             tot.refMonto += Number(sr.refrendos.total_cobrado || 0);
             tot.refCnt += Number(sr.refrendos.contratos || 0);
+            tot.refPrestInt += refPrestInt;
             tot.desMonto += Number(sr.desempenos.total_cobrado || 0);
             tot.desCnt += Number(sr.desempenos.contratos || 0);
             tot.vtaMonto += Number(sr.venta_prendas.ventas || 0);
@@ -606,6 +620,7 @@ function renderDashboard(data) {
                 <td class="fw-semibold">${escHtml(s.nombre)} <small class="text-muted">(#${s.id_valora_mas})</small></td>
                 <td class="num">${fmtMoney(sr.empenos.prestamo)} <small class="text-muted">(${sr.empenos.contratos})</small></td>
                 <td class="num">${fmtMoney(sr.refrendos.total_cobrado)} <small class="text-muted">(${sr.refrendos.contratos})</small></td>
+                <td class="num fw-semibold text-info">${fmtMoney(refPrestInt)}</td>
                 <td class="num">${fmtMoney(sr.desempenos.total_cobrado)} <small class="text-muted">(${sr.desempenos.contratos})</small></td>
                 <td class="num">${fmtMoney(sr.venta_prendas.ventas)} <small class="text-muted">(${sr.venta_prendas.prendas})</small></td>
                 <td class="num">${fmtMoney(sr.abonos_apartados.total)}</td>
@@ -621,6 +636,7 @@ function renderDashboard(data) {
             <td>TOTAL (${data.por_sucursal.length} ${data.por_sucursal.length === 1 ? 'sucursal' : 'sucursales'})</td>
             <td class="num">${fmtMoney(tot.empMonto)} <small class="text-muted">(${tot.empCnt})</small></td>
             <td class="num">${fmtMoney(tot.refMonto)} <small class="text-muted">(${tot.refCnt})</small></td>
+            <td class="num text-info">${fmtMoney(tot.refPrestInt)}</td>
             <td class="num">${fmtMoney(tot.desMonto)} <small class="text-muted">(${tot.desCnt})</small></td>
             <td class="num">${fmtMoney(tot.vtaMonto)} <small class="text-muted">(${tot.vtaCnt})</small></td>
             <td class="num">${fmtMoney(tot.abonos)}</td>
@@ -1035,17 +1051,19 @@ function buildResumenDashboardSheet(data) {
     aoa.push(['COMPARATIVO POR SUCURSAL MYSONDA']);
     aoa.push([
         'SUCURSAL', 'EMPEÑOS ($)', 'EMPEÑOS (#)', 'REFRENDOS ($)', 'REFRENDOS (#)',
-        'DESEMPEÑOS ($)', 'DESEMPEÑOS (#)', 'VENTAS ($)', 'VENTAS (#)',
+        'REFRENDO (PRÉSTAMO + INTERESES)', 'DESEMPEÑOS ($)', 'DESEMPEÑOS (#)', 'VENTAS ($)', 'VENTAS (#)',
         'ABONOS AP. ($)', 'GASTOS ($)', 'ENTRADAS CAJA', 'SALIDAS CAJA', 'EFECTIVO CAJA', 'CARTERA ACTIVA'
     ]);
 
-    const tot = Array(14).fill(0);
+    const tot = Array(15).fill(0);
     (data.por_sucursal || []).forEach(s => {
         const sr = s.resumen;
         const cartera = Number(sr.cartera.vigente || 0) + Number(sr.cartera.vencida || 0);
+        const refPrestInt = Math.round(calcRefrendoPrestamoIntereses(sr) * 100) / 100;
         const vals = [
             sr.empenos.prestamo, sr.empenos.contratos,
             sr.refrendos.total_cobrado, sr.refrendos.contratos,
+            refPrestInt,
             sr.desempenos.total_cobrado, sr.desempenos.contratos,
             sr.venta_prendas.ventas, sr.venta_prendas.prendas,
             sr.abonos_apartados.total, sr.gastos.importe,
@@ -1064,8 +1082,8 @@ function buildResumenDashboardSheet(data) {
     const ws = XLSX.utils.aoa_to_sheet(aoa);
     ws['!cols'] = [
         { wch: 24 }, { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 18 },
-        { wch: 24 }, { wch: 26 }, { wch: 24 }, { wch: 18 }, { wch: 16 },
-        { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }
+        { wch: 30 }, { wch: 26 }, { wch: 24 }, { wch: 18 }, { wch: 16 },
+        { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }
     ];
     return ws;
 }
