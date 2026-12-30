@@ -415,6 +415,8 @@ class MysondaDataService
         }
 
         // 3. VENTA PRENDAS (Apartado = 0, Pagado = 1, Cancelado = 0)
+        // Nota: MySonda guarda el importe real cobrado (ya con descuentos Flash Sale / autorizados / puntos)
+        // en ventas.Total, mientras detallesventas.Precio conserva el precio de vitrina/lista.
         $ventasRows = $conn->select("
             SELECT
                 v.ID, v.Fecha, v.Folio, v.Total, v.Descuento, v.ImporteIVA, v.Efectivo, v.Tarjeta,
@@ -431,14 +433,49 @@ class MysondaDataService
               AND v.Pagado = 1
               AND COALESCE(dv.Devolucion, 0) = 0
               AND v.Fecha BETWEEN ? AND ?
-            ORDER BY v.Fecha DESC
+            ORDER BY v.Fecha DESC, dv.ID ASC
         ", [$dtStart, $dtEnd]);
 
+        // Precalcular suma de precios de lista por ticket (v.ID) para prorratear v.Total al centavo
+        $ticketMeta = [];
         foreach ($ventasRows as $row) {
+            $vid = (int) $row->ID;
+            if (!isset($ticketMeta[$vid])) {
+                $ticketMeta[$vid] = [
+                    'total' => (float) $row->Total,
+                    'sum_precio' => 0.0,
+                    'count' => 0,
+                    'seen' => 0,
+                    'allocated' => 0.0,
+                ];
+            }
+            $ticketMeta[$vid]['sum_precio'] += (float) ($row->Precio ?: $row->PrecioVitrina ?: 0);
+            $ticketMeta[$vid]['count']++;
+        }
+
+        foreach ($ventasRows as $row) {
+            $vid = (int) $row->ID;
+            $meta = &$ticketMeta[$vid];
+            $meta['seen']++;
+
             $costo = (float) $row->Costo;
-            $precioVitrina = (float) ($row->PrecioVitrina ?: $row->Precio);
-            $descuento = (float) $row->ImporteDescuento;
-            $ventaNeta = (float) $row->Precio - $descuento;
+            $precioBase = (float) ($row->Precio ?: $row->PrecioVitrina ?: 0);
+            $precioVitrina = (float) ($row->PrecioVitrina ?: $row->Precio ?: 0);
+
+            if ($meta['count'] === 1) {
+                $ventaNeta = $meta['total'];
+            } elseif ($meta['seen'] === $meta['count']) {
+                // Última prenda del ticket absorbe cualquier diferencia de redondeo de 0.01
+                $ventaNeta = round($meta['total'] - $meta['allocated'], 2);
+            } elseif ($meta['sum_precio'] > 0) {
+                $ventaNeta = round($meta['total'] * ($precioBase / $meta['sum_precio']), 2);
+                $meta['allocated'] += $ventaNeta;
+            } else {
+                $ventaNeta = round($meta['total'] / $meta['count'], 2);
+                $meta['allocated'] += $ventaNeta;
+            }
+
+            $descuento = max(0.0, $precioVitrina - $ventaNeta);
             $peso = (float) $row->Peso;
             $utilidad = $ventaNeta - $costo;
             $familia = $this->resolveFamiliaFromTipo((string) $row->TipoNombre, (int) $row->Kilates);
