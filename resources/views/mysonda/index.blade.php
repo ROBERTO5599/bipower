@@ -236,8 +236,8 @@
                     <div class="kv-row"><span class="kv-label">Prendas / Peso (g):</span><span class="kv-val" id="vta-prendas">0 / 0.00</span></div>
                     <div class="kv-row"><span class="kv-label">Préstamo (Costo):</span><span class="kv-val" id="vta-prestamo">$0.00</span></div>
                     <div class="kv-row"><span class="kv-label">Avalúo / Precio Vitrina:</span><span class="kv-val" id="vta-avaluo">$0.00</span></div>
-                    <div class="kv-row"><span class="kv-label">Utilidad Bruta:</span><span class="kv-val text-success" id="vta-utilidad">$0.00</span></div>
-                    <div class="kv-row total-row"><span class="kv-label">Ventas:</span><span class="kv-val text-dark" id="vta-total">$0.00</span></div>
+                    <div class="kv-row"><span class="kv-label">Ventas:</span><span class="kv-val text-dark" id="vta-total">$0.00</span></div>
+                    <div class="kv-row total-row"><span class="kv-label">Utilidad de Venta:</span><span class="kv-val text-success" id="vta-utilidad">$0.00</span></div>
                 </div>
             </div>
         </div>
@@ -1017,8 +1017,8 @@ function buildResumenDashboardSheet(data) {
     aoa.push(['Peso (g):', r.venta_prendas.peso, '', 'Peso (g):', r.apartados_liquidados.peso, '', 'Peso (g):', r.abonos_apartados.peso]);
     aoa.push(['Préstamo (Costo):', r.venta_prendas.prestamo, '', 'Préstamo:', r.apartados_liquidados.prestamo, '', 'Préstamo:', r.abonos_apartados.prestamo]);
     aoa.push(['Avalúo / Precio Vitrina:', r.venta_prendas.avaluo, '', 'Precio:', r.apartados_liquidados.precio, '', 'Precio:', r.abonos_apartados.precio]);
-    aoa.push(['Utilidad Bruta:', r.venta_prendas.utilidad, '', 'ABONADO:', r.apartados_liquidados.abonado, '', 'TOTAL ABONOS:', r.abonos_apartados.total]);
-    aoa.push(['VENTAS:', r.venta_prendas.ventas, '', '', '', '', '', '']);
+    aoa.push(['Ventas:', r.venta_prendas.ventas, '', 'ABONADO:', r.apartados_liquidados.abonado, '', 'TOTAL ABONOS:', r.abonos_apartados.total]);
+    aoa.push(['UTILIDAD DE VENTA:', r.venta_prendas.utilidad, '', '', '', '', '', '']);
     aoa.push([]);
 
     // BLOQUE 3: ENTRADAS VS SALIDAS (CAJA Y BÓVEDA) | OTROS + CARTERA E INVENTARIO
