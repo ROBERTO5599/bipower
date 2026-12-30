@@ -103,9 +103,18 @@
             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setQuickRange('hoy')">Hoy</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setQuickRange('ayer')">Ayer</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setQuickRange('mes')">Mes actual</button>
-            <button type="button" class="btn btn-success btn-sm" onclick="exportActiveTabCsv()">
-                <i class="bi bi-file-earmark-spreadsheet me-1"></i>Exportar CSV
-            </button>
+            <div class="btn-group btn-group-sm">
+                <button type="button" class="btn btn-success" onclick="exportToExcel(true)">
+                    <i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel
+                </button>
+                <button type="button" class="btn btn-success dropdown-toggle dropdown-toggle-split" data-bs-toggle="dropdown" aria-expanded="false">
+                    <span class="visually-hidden">Opciones Excel</span>
+                </button>
+                <ul class="dropdown-menu dropdown-menu-end">
+                    <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); exportToExcel(true);"><i class="bi bi-journals me-2 text-success"></i>Reporte completo (Resumen + todas las hojas)</a></li>
+                    <li><a class="dropdown-item" href="#" onclick="event.preventDefault(); exportToExcel(false);"><i class="bi bi-funnel me-2 text-primary"></i>Solo Resumen + pestaña actual (filtrada)</a></li>
+                </ul>
+            </div>
         </div>
     </div>
 
@@ -383,6 +392,7 @@
                 <li class="nav-item"><button class="nav-link" data-tab="tab-auxiliar" type="button">Libro Auxiliar (<span id="cnt-auxiliar">0</span>)</button></li>
             </ul>
 
+            <datalist id="ventas-articulos-datalist"></datalist>
             <div class="table-responsive table-scroll border rounded">
                 <table class="table table-sm table-striped table-hover table-detail mb-0" id="detail-table">
                     <thead id="detail-thead"></thead>
@@ -396,9 +406,12 @@
 @endsection
 
 @section('scripts')
+<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
 <script>
 let currentPayload = null;
 let activeTabKey = 'tab-unificado';
+let ventasFilterArticulo = '';
+let ventasFilterFamilia = '';
 
 const fmtMoney = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const fmtNum = (n, dec = 0) => Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: dec, maximumFractionDigits: dec });
@@ -631,7 +644,15 @@ function renderDashboard(data) {
     document.getElementById('cnt-otros').textContent = (d.otros || []).length;
     document.getElementById('cnt-auxiliar').textContent = (d.auxiliar || []).length;
 
-    renderActiveDetailTable();
+    // Poblar sugerencias de artículos de Venta Prendas y reiniciar filtros de columna
+    ventasFilterArticulo = '';
+    ventasFilterFamilia = '';
+    const artList = [...new Set((d.ventas || []).map(v => (v.articulo || '').trim()).filter(Boolean))].sort();
+    document.getElementById('ventas-articulos-datalist').innerHTML = artList
+        .map(a => `<option value="${escHtml(a)}"></option>`)
+        .join('');
+
+    renderActiveDetailTable(true);
 }
 
 function getTabConfig(tabKey) {
@@ -840,15 +861,100 @@ function sum(rows, field) {
 }
 
 function getFilteredRows(cfg) {
+    let rows = cfg.rows || [];
+
+    if (activeTabKey === 'tab-ventas') {
+        const artQ = (ventasFilterArticulo || '').trim().toLowerCase();
+        const famQ = (ventasFilterFamilia || '').trim().toLowerCase();
+        if (artQ) {
+            rows = rows.filter(r => String(r.articulo || '').toLowerCase().includes(artQ));
+        }
+        if (famQ) {
+            rows = rows.filter(r => String(r.familia || '').toLowerCase() === famQ);
+        }
+    }
+
     const q = (document.getElementById('detail-search').value || '').trim().toLowerCase();
-    if (!q) return cfg.rows;
-    return cfg.rows.filter(r => JSON.stringify(r).toLowerCase().includes(q));
+    if (q) {
+        rows = rows.filter(r => JSON.stringify(r).toLowerCase().includes(q));
+    }
+    return rows;
 }
 
-function renderActiveDetailTable() {
+function renderActiveDetailTable(rebuildHeader = true) {
     const cfg = getTabConfig(activeTabKey);
     const rows = getFilteredRows(cfg);
-    document.getElementById('detail-thead').innerHTML = '<tr>' + cfg.headers.map(h => `<th>${escHtml(h)}</th>`).join('') + '</tr>';
+
+    if (rebuildHeader) {
+        let theadHtml = '<tr>' + cfg.headers.map(h => `<th>${escHtml(h)}</th>`).join('') + '</tr>';
+
+        if (activeTabKey === 'tab-ventas') {
+            const allVentas = (currentPayload && currentPayload.detalles && currentPayload.detalles.ventas) || [];
+            const famCounts = {};
+            allVentas.forEach(v => {
+                const f = (v.familia || 'Varios').trim();
+                famCounts[f] = (famCounts[f] || 0) + 1;
+            });
+            const familias = Object.keys(famCounts).sort();
+            const famOptions = ['<option value="">Todas</option>']
+                .concat(familias.map(f => `<option value="${escHtml(f)}" ${ventasFilterFamilia === f ? 'selected' : ''}>${escHtml(f)} (${famCounts[f]})</option>`))
+                .join('');
+
+            // Columnas de tab-ventas (13): Fecha(0), Sucursal(1), Folio(2), Cliente(3), Código(4), Artículo(5), Familia(6), Peso(7)...Utilidad(12)
+            theadHtml += `<tr class="table-light">
+                <th colspan="5" class="text-muted fw-normal small align-middle">
+                    <i class="bi bi-funnel me-1"></i>Filtros de columna:
+                </th>
+                <th style="min-width: 170px;">
+                    <input type="search" id="filter-ventas-articulo" list="ventas-articulos-datalist"
+                           class="form-control form-control-sm fw-normal"
+                           placeholder="Filtrar artículo..."
+                           value="${escHtml(ventasFilterArticulo)}">
+                </th>
+                <th style="min-width: 130px;">
+                    <select id="filter-ventas-familia" class="form-select form-select-sm fw-normal">
+                        ${famOptions}
+                    </select>
+                </th>
+                <th colspan="5"></th>
+                <th class="text-end align-middle">
+                    <button type="button" id="btn-clear-ventas-filters" class="btn btn-outline-secondary btn-sm py-0 px-2" title="Limpiar filtros de artículo y familia">
+                        Limpiar
+                    </button>
+                </th>
+            </tr>`;
+        }
+
+        document.getElementById('detail-thead').innerHTML = theadHtml;
+
+        if (activeTabKey === 'tab-ventas') {
+            const artInput = document.getElementById('filter-ventas-articulo');
+            const famSelect = document.getElementById('filter-ventas-familia');
+            const clearBtn = document.getElementById('btn-clear-ventas-filters');
+
+            if (artInput) {
+                artInput.addEventListener('input', (e) => {
+                    ventasFilterArticulo = e.target.value;
+                    renderActiveDetailTable(false);
+                });
+            }
+            if (famSelect) {
+                famSelect.addEventListener('change', (e) => {
+                    ventasFilterFamilia = e.target.value;
+                    renderActiveDetailTable(false);
+                });
+            }
+            if (clearBtn) {
+                clearBtn.addEventListener('click', () => {
+                    ventasFilterArticulo = '';
+                    ventasFilterFamilia = '';
+                    if (artInput) artInput.value = '';
+                    if (famSelect) famSelect.value = '';
+                    renderActiveDetailTable(false);
+                });
+            }
+        }
+    }
 
     const tbody = document.getElementById('detail-tbody');
     const tfoot = document.getElementById('detail-tfoot');
@@ -863,28 +969,195 @@ function renderActiveDetailTable() {
     tfoot.innerHTML = cfg.totals(rows);
 }
 
-function exportActiveTabCsv() {
-    if (!currentPayload) return;
-    const cfg = getTabConfig(activeTabKey);
-    const rows = getFilteredRows(cfg);
-    const escapeCsv = (val) => '"' + String(val ?? '').replace(/"/g, '""') + '"';
-    const lines = [cfg.headers.map(escapeCsv).join(',')];
-    rows.forEach(r => lines.push(cfg.csvRow(r).map(escapeCsv).join(',')));
+function buildAutoFitSheet(headers, dataRows, totalRow = null) {
+    const aoa = [headers, ...dataRows];
+    if (totalRow) {
+        aoa.push(totalRow);
+    }
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = headers.map((h, colIdx) => {
+        let maxLen = String(h || '').length;
+        for (let i = 0; i < Math.min(aoa.length, 500); i++) {
+            const val = aoa[i][colIdx];
+            const len = val === null || val === undefined ? 0 : String(val).length;
+            if (len > maxLen) maxLen = len;
+        }
+        return { wch: Math.min(Math.max(maxLen + 3, 10), 45) };
+    });
+    return ws;
+}
 
-    const blob = new Blob(['\uFEFF' + lines.join('\r\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `mysonda_${activeTabKey}_${document.getElementById('fecha_inicio').value}_${document.getElementById('fecha_fin').value}.csv`;
-    a.click();
-    URL.revokeObjectURL(url);
+function buildResumenDashboardSheet(data) {
+    const r = data.resumen;
+    const sucSelect = document.getElementById('mysonda_sucursal_id');
+    const sucLabel = sucSelect && sucSelect.selectedOptions.length > 0
+        ? sucSelect.selectedOptions[0].textContent.trim()
+        : 'Todas las Sucursales MySonda';
+
+    const aoa = [];
+    // Encabezado general
+    aoa.push(['MYSONDA — RESUMEN DE OPERACIONES', '', '', 'Sucursal:', sucLabel, '', 'Periodo:', `${data.rango.fecha_inicio} a ${data.rango.fecha_fin}`]);
+    aoa.push([]);
+
+    // BLOQUE 1: EMPEÑOS | REFRENDOS | DESEMPEÑOS (lado a lado como en pantalla)
+    aoa.push(['EMPEÑOS', '', '', 'REFRENDOS', '', '', 'DESEMPEÑOS', '']);
+    aoa.push(['Contratos:', r.empenos.contratos, '', 'Contratos:', r.refrendos.contratos, '', 'Contratos:', r.desempenos.contratos]);
+    aoa.push(['Prendas:', r.empenos.prendas, '', 'Prendas:', r.refrendos.prendas, '', 'Prendas:', r.desempenos.prendas]);
+    aoa.push(['Avalúo:', r.empenos.avaluo, '', 'Préstamo:', r.refrendos.prestamo, '', 'Préstamo:', r.desempenos.prestamo]);
+    aoa.push(['Préstamo:', r.empenos.prestamo, '', 'Pago a Cuenta:', r.refrendos.pago_cuenta, '', 'Intereses (Int+Alm+Otros):', r.desempenos.intereses]);
+    aoa.push(['', '', '', 'Intereses:', r.refrendos.intereses, '', 'Descuentos:', r.desempenos.descuentos]);
+    aoa.push(['', '', '', 'Descuentos:', r.refrendos.descuentos, '', 'IVA:', r.desempenos.iva]);
+    aoa.push(['', '', '', 'IVA:', r.refrendos.iva, '', 'TOTAL COBRADO:', r.desempenos.total_cobrado]);
+    aoa.push(['', '', '', 'TOTAL COBRADO:', r.refrendos.total_cobrado, '', '', '']);
+    aoa.push([]);
+
+    // BLOQUE 2: VENTA PRENDAS | APARTADOS LIQUIDADOS | ABONOS / APARTADOS
+    aoa.push(['VENTA PRENDAS', '', '', 'APARTADOS LIQUIDADOS', '', '', 'ABONOS / APARTADOS', '']);
+    aoa.push(['Prendas:', r.venta_prendas.prendas, '', 'Prendas:', r.apartados_liquidados.prendas, '', 'Prendas:', r.abonos_apartados.prendas]);
+    aoa.push(['Peso (g):', r.venta_prendas.peso, '', 'Peso (g):', r.apartados_liquidados.peso, '', 'Peso (g):', r.abonos_apartados.peso]);
+    aoa.push(['Préstamo (Costo):', r.venta_prendas.prestamo, '', 'Préstamo:', r.apartados_liquidados.prestamo, '', 'Préstamo:', r.abonos_apartados.prestamo]);
+    aoa.push(['Avalúo / Precio Vitrina:', r.venta_prendas.avaluo, '', 'Precio:', r.apartados_liquidados.precio, '', 'Precio:', r.abonos_apartados.precio]);
+    aoa.push(['Utilidad Bruta:', r.venta_prendas.utilidad, '', 'ABONADO:', r.apartados_liquidados.abonado, '', 'TOTAL ABONOS:', r.abonos_apartados.total]);
+    aoa.push(['VENTAS:', r.venta_prendas.ventas, '', '', '', '', '', '']);
+    aoa.push([]);
+
+    // BLOQUE 3: ENTRADAS VS SALIDAS (CAJA Y BÓVEDA) | OTROS + CARTERA E INVENTARIO
+    aoa.push(['ENTRADAS VS SALIDAS (CAJA Y BÓVEDA)', '', '', '', '', 'OTROS CONCEPTOS + CARTERA E INVENTARIO ACTUAL', '', '', '']);
+    aoa.push(['Saldo Inicial Bóveda:', r.flujo.saldo_inicial_boveda, 'Demasías:', r.flujo.demasias, '', 'Reimpresiones:', r.reimpresiones.total, 'Cartera Vigente:', r.cartera.vigente]);
+    aoa.push(['Aportación Bóveda:', r.flujo.aportacion_boveda, 'Entradas (Caja):', r.flujo.entradas, '', 'Comisión Tarjetas:', r.comision_tarjetas.total, 'Cartera Vencida:', r.cartera.vencida]);
+    aoa.push(['Retiros Bóveda:', r.flujo.retiros_boveda, 'Salidas (Caja):', r.flujo.salidas, '', 'Gastos del periodo:', r.gastos.importe, 'Inv. Piso (Piezas):', r.inventario_piso.piezas]);
+    aoa.push(['Dotación a Caja:', r.flujo.dotacion_caja, 'EFECTIVO CAJA:', r.flujo.efectivo_caja, '', 'Empeños Oro:', r.familias_empenos.Oro, 'Inv. Piso (Préstamo):', r.inventario_piso.costo]);
+    aoa.push(['Retiros de Caja:', r.flujo.retiros_caja, 'Efectivo Bóveda:', r.flujo.efectivo_boveda, '', 'Empeños Plata:', r.familias_empenos.Plata, 'Inv. Piso (Precio Venta):', r.inventario_piso.precio_venta]);
+    aoa.push(['Cobros Tarjeta:', r.flujo.cobros_tarjeta, '', '', '', 'Empeños Varios / Autos:', `${fmtMoney(r.familias_empenos.Varios)} / ${fmtMoney(r.familias_empenos.Autos)}`, 'Contratos Vig. / Venc.:', `${r.cartera.contratos_vigentes} / ${r.cartera.contratos_vencidos}`]);
+    aoa.push([]);
+
+    // BLOQUE 4: COMPARATIVO POR SUCURSAL MYSONDA (en la misma primera hoja!)
+    aoa.push(['COMPARATIVO POR SUCURSAL MYSONDA']);
+    aoa.push([
+        'SUCURSAL', 'EMPEÑOS ($)', 'EMPEÑOS (#)', 'REFRENDOS ($)', 'REFRENDOS (#)',
+        'DESEMPEÑOS ($)', 'DESEMPEÑOS (#)', 'VENTAS ($)', 'VENTAS (#)',
+        'ABONOS AP. ($)', 'GASTOS ($)', 'ENTRADAS CAJA', 'SALIDAS CAJA', 'EFECTIVO CAJA', 'CARTERA ACTIVA'
+    ]);
+
+    const tot = Array(14).fill(0);
+    (data.por_sucursal || []).forEach(s => {
+        const sr = s.resumen;
+        const cartera = Number(sr.cartera.vigente || 0) + Number(sr.cartera.vencida || 0);
+        const vals = [
+            sr.empenos.prestamo, sr.empenos.contratos,
+            sr.refrendos.total_cobrado, sr.refrendos.contratos,
+            sr.desempenos.total_cobrado, sr.desempenos.contratos,
+            sr.venta_prendas.ventas, sr.venta_prendas.prendas,
+            sr.abonos_apartados.total, sr.gastos.importe,
+            sr.flujo.entradas, sr.flujo.salidas,
+            sr.flujo.efectivo_caja, cartera
+        ];
+        vals.forEach((v, i) => tot[i] += Number(v || 0));
+        aoa.push([`${s.nombre} (#${s.id_valora_mas})`, ...vals]);
+    });
+
+    if ((data.por_sucursal || []).length > 0) {
+        const cntSuc = data.por_sucursal.length;
+        aoa.push([`TOTAL (${cntSuc} ${cntSuc === 1 ? 'sucursal' : 'sucursales'})`, ...tot.map(v => Math.round(v * 100) / 100)]);
+    }
+
+    const ws = XLSX.utils.aoa_to_sheet(aoa);
+    ws['!cols'] = [
+        { wch: 24 }, { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 18 },
+        { wch: 24 }, { wch: 26 }, { wch: 24 }, { wch: 18 }, { wch: 16 },
+        { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }
+    ];
+    return ws;
+}
+
+function buildDetailTotalRow(tabKey, rows) {
+    if (!rows || rows.length === 0) return null;
+    const round2 = (n) => Math.round(n * 100) / 100;
+    switch (tabKey) {
+        case 'tab-empenos':
+            return [`TOTAL (${rows.length})`, '', '', '', '', '', sum(rows, 'prendas'), '', round2(sum(rows, 'peso')), round2(sum(rows, 'avaluo')), round2(sum(rows, 'prestamo')), ''];
+        case 'tab-refrendos':
+            return [`TOTAL (${rows.length})`, '', '', '', '', '', sum(rows, 'prendas'), round2(sum(rows, 'prestamo')), round2(sum(rows, 'pago_cuenta')), round2(sum(rows, 'intereses')), round2(sum(rows, 'descuento')), round2(sum(rows, 'iva')), round2(sum(rows, 'total'))];
+        case 'tab-desempenos':
+            return [`TOTAL (${rows.length})`, '', '', '', '', '', sum(rows, 'prendas'), round2(sum(rows, 'prestamo')), round2(sum(rows, 'intereses')), round2(sum(rows, 'descuento')), round2(sum(rows, 'iva')), round2(sum(rows, 'total'))];
+        case 'tab-ventas':
+            return [`TOTAL (${rows.length})`, '', '', '', '', '', '', round2(sum(rows, 'peso')), round2(sum(rows, 'prestamo')), round2(sum(rows, 'avaluo')), round2(sum(rows, 'descuento')), round2(sum(rows, 'venta')), round2(sum(rows, 'utilidad'))];
+        case 'tab-apliq':
+            return [`TOTAL (${rows.length})`, '', '', '', '', sum(rows, 'prendas'), '', round2(sum(rows, 'prestamo')), round2(sum(rows, 'precio')), round2(sum(rows, 'abonado'))];
+        case 'tab-abonos':
+            return [`TOTAL (${rows.length})`, '', '', '', '', '', round2(sum(rows, 'prestamo')), round2(sum(rows, 'precio')), round2(sum(rows, 'importe')), round2(sum(rows, 'efectivo')), round2(sum(rows, 'tarjeta')), ''];
+        case 'tab-otros':
+            return [`TOTAL (${rows.length})`, '', '', '', '', round2(sum(rows, 'importe')), round2(sum(rows, 'iva')), round2(sum(rows, 'total'))];
+        case 'tab-auxiliar':
+            return [`TOTAL (${rows.length})`, '', '', '', '', '', '', '', '', round2(sum(rows, 'importe'))];
+        default: // tab-unificado
+            return [`TOTAL (${rows.length})`, '', '', '', '', '', '', round2(sum(rows, 'prestamo')), round2(sum(rows, 'intereses')), round2(sum(rows, 'iva')), round2(sum(rows, 'importe')), ''];
+    }
+}
+
+function getRowsForExcelTab(tabKey, applyActiveFilters) {
+    const cfg = getTabConfig(tabKey);
+    let rows = cfg.rows || [];
+    if (applyActiveFilters && tabKey === 'tab-ventas') {
+        const artQ = (ventasFilterArticulo || '').trim().toLowerCase();
+        const famQ = (ventasFilterFamilia || '').trim().toLowerCase();
+        if (artQ) rows = rows.filter(r => String(r.articulo || '').toLowerCase().includes(artQ));
+        if (famQ) rows = rows.filter(r => String(r.familia || '').toLowerCase() === famQ);
+    }
+    if (applyActiveFilters && tabKey === activeTabKey) {
+        const q = (document.getElementById('detail-search').value || '').trim().toLowerCase();
+        if (q) rows = rows.filter(r => JSON.stringify(r).toLowerCase().includes(q));
+    }
+    return { cfg, rows };
+}
+
+function exportToExcel(exportAllTabs = true) {
+    if (!currentPayload || !currentPayload.resumen) return;
+    if (typeof XLSX === 'undefined') {
+        alert('La librería de Excel aún se está cargando. Intenta de nuevo en un momento.');
+        return;
+    }
+
+    const wb = XLSX.utils.book_new();
+    const tabSheets = [
+        ['tab-unificado', 'Todos'],
+        ['tab-empenos', 'Empeños'],
+        ['tab-refrendos', 'Refrendos'],
+        ['tab-desempenos', 'Desempeños'],
+        ['tab-ventas', 'Venta Prendas'],
+        ['tab-apliq', 'Ap. Liquidados'],
+        ['tab-abonos', 'Abonos Apartados'],
+        ['tab-otros', 'Gastos Tarjetas Reimp'],
+        ['tab-auxiliar', 'Libro Auxiliar']
+    ];
+
+    // PRIMERA HOJA: Resumen de Operaciones completo + Comparativo por Sucursal (igual que la pantalla)
+    XLSX.utils.book_append_sheet(wb, buildResumenDashboardSheet(currentPayload), 'Resumen Operaciones');
+
+    if (exportAllTabs) {
+        tabSheets.forEach(([key, name]) => {
+            const { cfg, rows } = getRowsForExcelTab(key, true);
+            const ws = buildAutoFitSheet(cfg.headers, rows.map(cfg.csvRow), buildDetailTotalRow(key, rows));
+            XLSX.utils.book_append_sheet(wb, ws, name);
+        });
+    } else {
+        const pair = tabSheets.find(([k]) => k === activeTabKey) || ['tab-unificado', 'Todos'];
+        const { cfg, rows } = getRowsForExcelTab(pair[0], true);
+        const ws = buildAutoFitSheet(cfg.headers, rows.map(cfg.csvRow), buildDetailTotalRow(pair[0], rows));
+        XLSX.utils.book_append_sheet(wb, ws, pair[1]);
+    }
+
+    const f1 = document.getElementById('fecha_inicio').value;
+    const f2 = document.getElementById('fecha_fin').value;
+    const suffix = exportAllTabs ? 'operaciones_completo' : activeTabKey.replace('tab-', '');
+    XLSX.writeFile(wb, `mysonda_${suffix}_${f1}_a_${f2}.xlsx`);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
     document.querySelectorAll('#detail-tabs .nav-link').forEach(btn => {
         btn.addEventListener('click', () => activateTab(btn.dataset.tab));
     });
-    document.getElementById('detail-search').addEventListener('input', renderActiveDetailTable);
+    document.getElementById('detail-search').addEventListener('input', () => renderActiveDetailTable(false));
     document.getElementById('mysonda-filter-form').addEventListener('submit', (e) => {
         e.preventDefault();
         loadMysondaData();
