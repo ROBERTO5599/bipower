@@ -601,7 +601,7 @@ function renderDashboard(data) {
 
             tot.empMonto += Number(sr.empenos.prestamo || 0);
             tot.empCnt += Number(sr.empenos.contratos || 0);
-            tot.refMonto += Number(sr.refrendos.total_cobrado || 0);
+            tot.refMonto += Number(sr.refrendos.prestamo || 0);
             tot.refCnt += Number(sr.refrendos.contratos || 0);
             tot.refPrestInt += refPrestInt;
             tot.desMonto += Number(sr.desempenos.total_cobrado || 0);
@@ -618,7 +618,7 @@ function renderDashboard(data) {
             return `<tr>
                 <td class="fw-semibold">${escHtml(s.nombre)} <small class="text-muted">(#${s.id_valora_mas})</small></td>
                 <td class="num">${fmtMoney(sr.empenos.prestamo)} <small class="text-muted">(${sr.empenos.contratos})</small></td>
-                <td class="num">${fmtMoney(sr.refrendos.total_cobrado)} <small class="text-muted">(${sr.refrendos.contratos})</small></td>
+                <td class="num">${fmtMoney(sr.refrendos.prestamo)} <small class="text-muted">(${sr.refrendos.contratos})</small></td>
                 <td class="num fw-semibold text-info">${fmtMoney(refPrestInt)}</td>
                 <td class="num">${fmtMoney(sr.desempenos.total_cobrado)} <small class="text-muted">(${sr.desempenos.contratos})</small></td>
                 <td class="num">${fmtMoney(sr.venta_prendas.ventas)} <small class="text-muted">(${sr.venta_prendas.prendas})</small></td>
@@ -1061,7 +1061,7 @@ function buildResumenDashboardSheet(data) {
         const refPrestInt = Math.round(calcRefrendoPrestamoIntereses(sr) * 100) / 100;
         const vals = [
             sr.empenos.prestamo, sr.empenos.contratos,
-            sr.refrendos.total_cobrado, sr.refrendos.contratos,
+            sr.refrendos.prestamo, sr.refrendos.contratos,
             refPrestInt,
             sr.desempenos.total_cobrado, sr.desempenos.contratos,
             sr.venta_prendas.ventas, sr.venta_prendas.prendas,
