@@ -418,8 +418,7 @@ const fmtMoney = (n) => '$' + Number(n || 0).toLocaleString('es-MX', { minimumFr
 const fmtNum = (n, dec = 0) => Number(n || 0).toLocaleString('es-MX', { minimumFractionDigits: dec, maximumFractionDigits: dec });
 
 function calcRefrendoPrestamoIntereses(sr) {
-    return Number(sr.refrendos.prestamo || 0)
-        + Number(sr.refrendos.intereses || 0)
+    return Number(sr.refrendos.intereses || 0)
         + Number(sr.refrendos.iva || 0)
         - Number(sr.refrendos.descuentos || 0)
         + Number(sr.desempenos.intereses || 0)
