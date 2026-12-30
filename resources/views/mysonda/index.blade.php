@@ -350,6 +350,7 @@
                     <tbody id="tbody-sucursales">
                         <tr><td colspan="11" class="text-center text-muted py-3">Sin datos</td></tr>
                     </tbody>
+                    <tfoot id="tfoot-sucursales" class="table-light fw-bold border-top border-2"></tfoot>
                 </table>
             </div>
         </div>
@@ -554,12 +555,40 @@ function renderDashboard(data) {
 
     // Comparativo por sucursal
     const tbodySuc = document.getElementById('tbody-sucursales');
+    const tfootSuc = document.getElementById('tfoot-sucursales');
     if (!data.por_sucursal || data.por_sucursal.length === 0) {
         tbodySuc.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-3">Sin sucursales</td></tr>';
+        tfootSuc.innerHTML = '';
     } else {
+        const tot = {
+            empMonto: 0, empCnt: 0,
+            refMonto: 0, refCnt: 0,
+            desMonto: 0, desCnt: 0,
+            vtaMonto: 0, vtaCnt: 0,
+            abonos: 0, gastos: 0,
+            entradas: 0, salidas: 0,
+            efCaja: 0, cartera: 0
+        };
+
         tbodySuc.innerHTML = data.por_sucursal.map(s => {
             const sr = s.resumen;
             const carteraTotal = (sr.cartera.vigente || 0) + (sr.cartera.vencida || 0);
+
+            tot.empMonto += Number(sr.empenos.prestamo || 0);
+            tot.empCnt += Number(sr.empenos.contratos || 0);
+            tot.refMonto += Number(sr.refrendos.total_cobrado || 0);
+            tot.refCnt += Number(sr.refrendos.contratos || 0);
+            tot.desMonto += Number(sr.desempenos.total_cobrado || 0);
+            tot.desCnt += Number(sr.desempenos.contratos || 0);
+            tot.vtaMonto += Number(sr.venta_prendas.ventas || 0);
+            tot.vtaCnt += Number(sr.venta_prendas.prendas || 0);
+            tot.abonos += Number(sr.abonos_apartados.total || 0);
+            tot.gastos += Number(sr.gastos.importe || 0);
+            tot.entradas += Number(sr.flujo.entradas || 0);
+            tot.salidas += Number(sr.flujo.salidas || 0);
+            tot.efCaja += Number(sr.flujo.efectivo_caja || 0);
+            tot.cartera += carteraTotal;
+
             return `<tr>
                 <td class="fw-semibold">${escHtml(s.nombre)} <small class="text-muted">(#${s.id_valora_mas})</small></td>
                 <td class="num">${fmtMoney(sr.empenos.prestamo)} <small class="text-muted">(${sr.empenos.contratos})</small></td>
@@ -574,6 +603,20 @@ function renderDashboard(data) {
                 <td class="num">${fmtMoney(carteraTotal)}</td>
             </tr>`;
         }).join('');
+
+        tfootSuc.innerHTML = `<tr>
+            <td>TOTAL (${data.por_sucursal.length} ${data.por_sucursal.length === 1 ? 'sucursal' : 'sucursales'})</td>
+            <td class="num">${fmtMoney(tot.empMonto)} <small class="text-muted">(${tot.empCnt})</small></td>
+            <td class="num">${fmtMoney(tot.refMonto)} <small class="text-muted">(${tot.refCnt})</small></td>
+            <td class="num">${fmtMoney(tot.desMonto)} <small class="text-muted">(${tot.desCnt})</small></td>
+            <td class="num">${fmtMoney(tot.vtaMonto)} <small class="text-muted">(${tot.vtaCnt})</small></td>
+            <td class="num">${fmtMoney(tot.abonos)}</td>
+            <td class="num text-danger">${fmtMoney(tot.gastos)}</td>
+            <td class="num text-success">${fmtMoney(tot.entradas)}</td>
+            <td class="num text-danger">${fmtMoney(tot.salidas)}</td>
+            <td class="num text-primary">${fmtMoney(tot.efCaja)}</td>
+            <td class="num">${fmtMoney(tot.cartera)}</td>
+        </tr>`;
     }
 
     // Contadores de pestañas
