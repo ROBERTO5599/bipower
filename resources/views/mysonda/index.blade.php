@@ -106,6 +106,9 @@
             <button type="button" class="btn btn-primary btn-sm" onclick="downloadDepositariaExcel()">
                 <i class="bi bi-box-arrow-down me-1"></i>Descargar Depositaría
             </button>
+            <button type="button" class="btn btn-outline-primary btn-sm" onclick="downloadVitrinaExcel()">
+                <i class="bi bi-shop me-1"></i>Descargar Vitrina
+            </button>
             <div class="btn-group btn-group-sm">
                 <button type="button" class="btn btn-success" onclick="exportToExcel(true)">
                     <i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel
@@ -1690,6 +1693,118 @@ async function downloadDepositariaExcel() {
         setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (err) {
         alert('Error al descargar Depositaría: ' + err.message);
+    } finally {
+        if (loadingText) loadingText.textContent = prevText;
+        overlay.style.display = 'none';
+    }
+}
+
+async function downloadVitrinaExcel() {
+    if (typeof ExcelJS === 'undefined') {
+        alert('La librería de Excel aún se está cargando. Intenta de nuevo en un momento.');
+        return;
+    }
+
+    const overlay = document.getElementById('mysonda-loading');
+    const loadingText = overlay.querySelector('.fw-semibold');
+    const prevText = loadingText ? loadingText.textContent : '';
+    if (loadingText) loadingText.textContent = 'Generando Reporte de Existencias Vitrina en Excel...';
+    overlay.style.display = 'flex';
+
+    try {
+        const params = new URLSearchParams();
+        const sucEl = document.getElementById('mysonda_sucursal_id');
+        const regEl = document.getElementById('regional_user_id');
+        if (sucEl && sucEl.value) params.set('sucursal_id', sucEl.value);
+        if (regEl && regEl.value) params.set('regional_user_id', regEl.value);
+
+        const res = await fetch(`{{ route('mysonda.vitrina') }}?${params.toString()}`, {
+            headers: { 'Accept': 'application/json' }
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+
+        if (!data.items || data.items.length === 0) {
+            alert('No se encontraron artículos en vitrina para la selección actual.');
+            return;
+        }
+
+        const wb = new ExcelJS.Workbook();
+        wb.creator = 'Valora Más Power BI - MySonda';
+        wb.created = new Date();
+
+        const r2 = (n) => Math.round(n * 100) / 100;
+        const r3 = (n) => Math.round(n * 1000) / 1000;
+
+        // Hoja 1: Resumen Vitrina por sucursal
+        const resHeaders = [
+            'Sucursal', 'Artículos', 'Existencias', 'Almoneda', 'Dotación / Traspaso', 'Compras',
+            'Peso (g)', 'Costo', 'Precio', 'Total Precio V.'
+        ];
+        const resRows = (data.por_sucursal || []).map(s => [
+            `${s.nombre} (#${s.id_valora_mas})`,
+            s.articulos,
+            s.existencias,
+            s.almoneda,
+            s.dotacion_traspaso,
+            s.compras,
+            s.peso_total,
+            s.costo,
+            s.precio,
+            s.precio_vitrina_total
+        ]);
+        const resTot = [
+            `TOTAL (${resRows.length})`,
+            sum(data.por_sucursal, 'articulos'),
+            sum(data.por_sucursal, 'existencias'),
+            sum(data.por_sucursal, 'almoneda'),
+            sum(data.por_sucursal, 'dotacion_traspaso'),
+            sum(data.por_sucursal, 'compras'),
+            r3(sum(data.por_sucursal, 'peso_total')),
+            r2(sum(data.por_sucursal, 'costo')),
+            r2(sum(data.por_sucursal, 'precio')),
+            r2(sum(data.por_sucursal, 'precio_vitrina_total'))
+        ];
+        buildAutoFitSheet(wb, 'Resumen Vitrina', resHeaders, resRows, resTot);
+
+        // Hoja 2: Detalle completo de Existencias Vitrina
+        const vitHeaders = [
+            'Sucursal', 'No. Contrato', 'Código', 'Fecha Entrada', 'Origen', 'Familia', 'Tipo',
+            'Descripción', 'Marca', 'Modelo', 'Serie', 'Peso', 'Kt.', 'Exis.',
+            'Costo', 'Precio', 'Precio V.', 'Total Precio V.', 'Días Inv.', 'Ubicación'
+        ];
+        const vitRows = data.items.map(it => [
+            it.sucursal, it.contrato, it.codigo, it.fecha_entrada, it.origen, it.familia, it.tipo_prenda,
+            it.descripcion, it.marca, it.modelo, it.serie, it.peso, it.kilates, it.existencia,
+            it.costo, it.precio, it.precio_vitrina, it.total_precio_vitrina, it.dias_inv, it.ubicacion
+        ]);
+        const vitTot = [
+            `TOTAL (${data.items.length} artículos)`, '', '', '', '', '', '',
+            '', '', '', '', r3(sum(data.items, 'peso')), '', sum(data.items, 'existencia'),
+            r2(sum(data.items, 'costo')), r2(sum(data.items, 'precio')), r2(sum(data.items, 'precio_vitrina')),
+            r2(sum(data.items, 'total_precio_vitrina')), '', ''
+        ];
+        buildAutoFitSheet(wb, 'Existencias Vitrina', vitHeaders, vitRows, vitTot);
+
+        const today = new Date().toISOString().slice(0, 10);
+        const sucSlug = (sucEl && sucEl.value && sucEl.selectedOptions[0])
+            ? sucEl.selectedOptions[0].textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+            : 'todas';
+
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `mysonda_vitrina_${sucSlug}_${today}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+        alert('Error al descargar Vitrina: ' + err.message);
     } finally {
         if (loadingText) loadingText.textContent = prevText;
         overlay.style.display = 'none';

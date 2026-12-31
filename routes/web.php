@@ -135,6 +135,7 @@ Route::middleware('auth')->group(function () {
     Route::get('/mysonda/resumen-operaciones', [MysondaController::class, 'index'])->name('mysonda.index');
     Route::get('/mysonda/resumen-operaciones/data', [MysondaController::class, 'data'])->name('mysonda.data');
     Route::get('/mysonda/depositaria/data', [MysondaController::class, 'depositaria'])->name('mysonda.depositaria');
+    Route::get('/mysonda/vitrina/data', [MysondaController::class, 'vitrina'])->name('mysonda.vitrina');
 });
 
 require __DIR__ . '/auth.php';

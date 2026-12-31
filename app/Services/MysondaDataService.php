@@ -376,6 +376,170 @@ class MysondaDataService
     }
 
     /**
+     * Genera el Reporte de Existencias en Vitrina (artículos disponibles en piso de venta:
+     * detallesentradainventario donde TipoSalida = 0, Cantidad > 0 y entradainventario.Cancelado = 0).
+     */
+    public function getVitrinaReport(Collection $sucursales): array
+    {
+        $items = [];
+        $porSucursal = [];
+        $errores = [];
+        $baseConfig = Config::get('database.connections.mysql');
+
+        foreach ($sucursales as $sucursal) {
+            $idValora = (int) $sucursal->id_valora_mas;
+            $sucNombre = trim((string) $sucursal->nombre);
+            $dbName = 'sistema_prendario_' . $idValora;
+            $connName = 'mysonda_vit_' . $idValora;
+
+            try {
+                $cfg = $baseConfig;
+                $cfg['database'] = $dbName;
+                Config::set("database.connections.{$connName}", $cfg);
+                DB::purge($connName);
+
+                $conn = DB::connection($connName);
+
+                $rows = $conn->select("
+                    SELECT
+                        dei.ID,
+                        COALESCE(e.NumContrato, dei.FolioOriginal, 0) AS NumContrato,
+                        COALESCE(dei.Codigo, '') AS Codigo,
+                        DATE_FORMAT(ei.Fecha, '%Y-%m-%d') AS FechaEntrada,
+                        COALESCE(DATEDIFF(CURDATE(), DATE(ei.Fecha)), 0) AS DiasInv,
+                        dei.TipoEntrada,
+                        COALESCE(dei.Descripcion, '') AS Articulo,
+                        COALESCE(dei.Observaciones, '') AS Observaciones,
+                        COALESCE(dei.Marca, '') AS Marca,
+                        COALESCE(dei.Modelo, '') AS Modelo,
+                        COALESCE(dei.Serie, '') AS Serie,
+                        COALESCE(dei.Peso, 0) AS Peso,
+                        COALESCE(dei.Kilates, 0) AS KilatesId,
+                        TRIM(COALESCE(k.Descripcion, '')) AS KilatesDesc,
+                        COALESCE(dei.Cantidad, 0) AS Existencia,
+                        COALESCE(dei.Costo, 0) AS Costo,
+                        COALESCE(dei.Precio, 0) AS Precio,
+                        COALESCE(dei.PrecioVitrina, 0) AS PrecioVitrina,
+                        COALESCE(dei.Ubicacion, '') AS Ubicacion,
+                        COALESCE(t.Descripcion, '') AS TipoNombre
+                    FROM detallesentradainventario dei
+                    INNER JOIN entradainventario ei ON ei.ID = dei.IDEntrada
+                    LEFT JOIN empeno e ON e.ID = dei.IDEmpeno
+                    LEFT JOIN kilatajes k ON k.Clave = dei.Kilates
+                    LEFT JOIN tipo t ON t.ID = dei.Tipo
+                    WHERE ei.Cancelado = 0
+                      AND dei.TipoSalida = 0
+                      AND dei.Cantidad > 0
+                    ORDER BY
+                        CASE WHEN COALESCE(e.NumContrato, dei.FolioOriginal, 0) = 0 THEN 1 ELSE 0 END ASC,
+                        COALESCE(e.NumContrato, dei.FolioOriginal, 0) ASC,
+                        dei.Codigo ASC,
+                        dei.ID ASC
+                ");
+
+                $branchStats = [
+                    'id_valora_mas' => $idValora,
+                    'nombre' => $sucNombre,
+                    'articulos' => 0,
+                    'existencias' => 0,
+                    'almoneda' => 0,
+                    'dotacion_traspaso' => 0,
+                    'compras' => 0,
+                    'peso_total' => 0.0,
+                    'costo' => 0.0,
+                    'precio' => 0.0,
+                    'precio_vitrina_total' => 0.0,
+                ];
+
+                foreach ($rows as $row) {
+                    $exis = (int) $row->Existencia;
+                    $peso = (float) $row->Peso;
+                    $costo = (float) $row->Costo;
+                    $precio = (float) $row->Precio;
+                    $precioV = (float) ($row->PrecioVitrina > 0 ? $row->PrecioVitrina : $row->Precio);
+                    $totalPrecioV = $exis * $precioV;
+                    $familia = $this->resolveFamiliaFromTipo((string) $row->TipoNombre, (int) $row->KilatesId);
+
+                    $tipoEntrada = (int) $row->TipoEntrada;
+                    $origenLabel = match ($tipoEntrada) {
+                        4 => 'Almoneda',
+                        2 => 'Dotación / Traspaso',
+                        3 => 'Compra',
+                        default => 'Otro (' . $tipoEntrada . ')',
+                    };
+
+                    $descFull = trim(implode(' ', array_filter([
+                        trim((string) $row->Codigo),
+                        trim((string) $row->Articulo),
+                        trim((string) $row->Observaciones),
+                    ])));
+
+                    $items[] = [
+                        'sucursal' => $sucNombre,
+                        'contrato' => (int) $row->NumContrato > 0 ? (int) $row->NumContrato : '',
+                        'codigo' => trim((string) $row->Codigo),
+                        'fecha_entrada' => (string) ($row->FechaEntrada ?? ''),
+                        'origen' => $origenLabel,
+                        'familia' => $familia,
+                        'tipo_prenda' => trim((string) $row->TipoNombre),
+                        'descripcion' => $descFull,
+                        'marca' => trim((string) $row->Marca),
+                        'modelo' => trim((string) $row->Modelo),
+                        'serie' => trim((string) $row->Serie),
+                        'peso' => round($peso, 3),
+                        'kilates' => trim((string) $row->KilatesDesc),
+                        'existencia' => $exis,
+                        'costo' => round($costo, 2),
+                        'precio' => round($precio, 2),
+                        'precio_vitrina' => round($precioV, 2),
+                        'total_precio_vitrina' => round($totalPrecioV, 2),
+                        'dias_inv' => max(0, (int) $row->DiasInv),
+                        'ubicacion' => trim((string) $row->Ubicacion),
+                    ];
+
+                    $branchStats['articulos']++;
+                    $branchStats['existencias'] += $exis;
+                    if ($tipoEntrada === 4) {
+                        $branchStats['almoneda']++;
+                    } elseif ($tipoEntrada === 2) {
+                        $branchStats['dotacion_traspaso']++;
+                    } elseif ($tipoEntrada === 3) {
+                        $branchStats['compras']++;
+                    }
+                    $branchStats['peso_total'] += $peso;
+                    $branchStats['costo'] += $costo;
+                    $branchStats['precio'] += $precio;
+                    $branchStats['precio_vitrina_total'] += $totalPrecioV;
+                }
+
+                $branchStats['peso_total'] = round($branchStats['peso_total'], 3);
+                $branchStats['costo'] = round($branchStats['costo'], 2);
+                $branchStats['precio'] = round($branchStats['precio'], 2);
+                $branchStats['precio_vitrina_total'] = round($branchStats['precio_vitrina_total'], 2);
+
+                $porSucursal[] = $branchStats;
+            } catch (\Throwable $e) {
+                Log::error("Error consultando Vitrina MySonda {$dbName}: " . $e->getMessage());
+                $errores[] = [
+                    'sucursal' => $sucNombre,
+                    'db' => $dbName,
+                    'error' => $e->getMessage(),
+                ];
+            } finally {
+                DB::disconnect($connName);
+            }
+        }
+
+        return [
+            'generado_en' => now()->format('Y-m-d H:i:s'),
+            'total_articulos' => count($items),
+            'por_sucursal' => $porSucursal,
+            'items' => $items,
+            'errores' => $errores,
+        ];
+    }
+
+    /**
      * Carga detallesempeno agregados SOLO para los IDEmpeno solicitados (evita full-table scan).
      */
     private function loadDetallesEmpenoByIds($conn, array $ids): array
