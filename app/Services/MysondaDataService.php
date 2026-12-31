@@ -97,6 +97,285 @@ class MysondaDataService
     }
 
     /**
+     * Genera el Reporte de Depositaría (todas las prendas activas en empeño:
+     * detallesempeno + detallesempenoautos donde Cancelado=0, Pagado=0, Almoneda=0, Destino=0).
+     */
+    public function getDepositariaReport(Collection $sucursales): array
+    {
+        $items = [];
+        $porSucursal = [];
+        $errores = [];
+        $baseConfig = Config::get('database.connections.mysql');
+        $hoy = now()->toDateString();
+
+        foreach ($sucursales as $sucursal) {
+            $idValora = (int) $sucursal->id_valora_mas;
+            $sucNombre = trim((string) $sucursal->nombre);
+            $dbName = 'sistema_prendario_' . $idValora;
+            $connName = 'mysonda_dep_' . $idValora;
+
+            try {
+                $cfg = $baseConfig;
+                $cfg['database'] = $dbName;
+                Config::set("database.connections.{$connName}", $cfg);
+                DB::purge($connName);
+
+                $conn = DB::connection($connName);
+
+                // 1. Prendas regulares (Oro, Plata, Varios)
+                $regularRows = $conn->select("
+                    SELECT
+                        e.ID AS IDEmpeno,
+                        e.NumContrato,
+                        e.Folio,
+                        DATE_FORMAT(e.Fecha, '%Y-%m-%d') AS Fecha,
+                        DATE_FORMAT(e.Vencimiento, '%Y-%m-%d') AS Vencimiento,
+                        e.TipoTasa,
+                        e.Serie AS EmpSerie,
+                        e.Ubicacion AS EmpUbicacion,
+                        TRIM(CONCAT(COALESCE(c.Nombre, ''), ' ', COALESCE(c.Apellido, ''))) AS Cliente,
+                        de.ID AS IDDetalle,
+                        de.Codigo,
+                        COALESCE(de.Cantidad, 1) AS Cantidad,
+                        COALESCE(de.Articulo, '') AS Articulo,
+                        COALESCE(de.Estado, '') AS Hechura,
+                        COALESCE(de.Marca, '') AS Marca,
+                        COALESCE(de.Modelo, '') AS Modelo,
+                        COALESCE(de.Serie, '') AS NoSerie,
+                        COALESCE(de.Tamano, '') AS Tamano,
+                        COALESCE(de.Color, '') AS Color,
+                        COALESCE(de.Observaciones, '') AS Observaciones,
+                        COALESCE(de.Peso, 0) AS PesoTotal,
+                        COALESCE(de.PesoPiedras, 0) AS PesoPiedras,
+                        COALESCE(de.Kilates, 0) AS KilatesId,
+                        TRIM(COALESCE(k.Descripcion, '')) AS KilatesDesc,
+                        COALESCE(de.Prestamo, 0) AS Prestamo,
+                        COALESCE(de.Avaluo, 0) AS Avaluo,
+                        COALESCE(de.Ubicacion, '') AS DetUbicacion,
+                        COALESCE(t.Descripcion, '') AS TipoNombre
+                    FROM empeno e
+                    INNER JOIN detallesempeno de ON de.IDEmpeno = e.ID
+                    LEFT JOIN clientes c ON c.ID = e.IDCliente
+                    LEFT JOIN kilatajes k ON k.Clave = de.Kilates
+                    LEFT JOIN tipo t ON t.ID = de.Tipo
+                    WHERE e.Cancelado = 0
+                      AND e.Pagado = 0
+                      AND e.Almoneda = 0
+                      AND e.Destino = 0
+                    ORDER BY e.NumContrato ASC, de.ID ASC
+                ");
+
+                // 2. Autos en depositaría (detallesempenoautos)
+                $autoRows = $conn->select("
+                    SELECT
+                        e.ID AS IDEmpeno,
+                        e.NumContrato,
+                        e.Folio,
+                        DATE_FORMAT(e.Fecha, '%Y-%m-%d') AS Fecha,
+                        DATE_FORMAT(e.Vencimiento, '%Y-%m-%d') AS Vencimiento,
+                        e.TipoTasa,
+                        e.Serie AS EmpSerie,
+                        e.Ubicacion AS EmpUbicacion,
+                        e.Prestamo AS EmpPrestamo,
+                        e.Avaluo AS EmpAvaluo,
+                        TRIM(CONCAT(COALESCE(c.Nombre, ''), ' ', COALESCE(c.Apellido, ''))) AS Cliente,
+                        da.ID AS IDDetalle,
+                        COALESCE(da.Codigo, '') AS Codigo,
+                        COALESCE(da.MarcayModelo, '') AS MarcayModelo,
+                        COALESCE(da.Marca, '') AS Marca,
+                        COALESCE(da.Modelo, '') AS Modelo,
+                        COALESCE(da.`Año`, '') AS Anio,
+                        COALESCE(da.Color, '') AS Color,
+                        COALESCE(da.Placas, '') AS Placas,
+                        COALESCE(da.VIN, '') AS VIN,
+                        COALESCE(da.Observaciones, '') AS Observaciones,
+                        COALESCE(da.Prestamo, 0) AS DetPrestamo
+                    FROM empeno e
+                    INNER JOIN detallesempenoautos da ON da.IDEmpeno = e.ID
+                    LEFT JOIN clientes c ON c.ID = e.IDCliente
+                    WHERE e.Cancelado = 0
+                      AND e.Pagado = 0
+                      AND e.Almoneda = 0
+                      AND e.Destino = 0
+                    ORDER BY e.NumContrato ASC, da.ID ASC
+                ");
+
+                $contratosSet = [];
+                $branchStats = [
+                    'id_valora_mas' => $idValora,
+                    'nombre' => $sucNombre,
+                    'contratos' => 0,
+                    'prendas' => 0,
+                    'vigentes' => 0,
+                    'vencidos' => 0,
+                    'peso_total' => 0.0,
+                    'peso_neto' => 0.0,
+                    'prestamo' => 0.0,
+                    'avaluo' => 0.0,
+                ];
+
+                $branchItems = [];
+
+                foreach ($regularRows as $row) {
+                    $contratosSet[(int) $row->IDEmpeno] = true;
+                    $vence = (string) ($row->Vencimiento ?? '');
+                    $estatus = ($vence !== '' && $vence < $hoy) ? 'Vencido' : 'Vigente';
+                    $pesoTotal = (float) $row->PesoTotal;
+                    $pesoPiedras = (float) $row->PesoPiedras;
+                    $pesoNeto = max(0.0, $pesoTotal - $pesoPiedras);
+                    $prestamo = (float) $row->Prestamo;
+                    $avaluo = (float) $row->Avaluo;
+                    $familia = $this->resolveFamilia((int) $row->EmpSerie, (string) $row->TipoNombre);
+
+                    $descParts = array_filter([
+                        trim(((int) $row->Cantidad) . ' ' . trim((string) $row->Articulo)),
+                        trim((string) $row->Hechura) !== '' ? 'ESTADO: ' . trim((string) $row->Hechura) : '',
+                        trim((string) $row->Marca) !== '' ? 'MARCA: ' . trim((string) $row->Marca) : '',
+                        trim((string) $row->Modelo) !== '' ? 'MODELO: ' . trim((string) $row->Modelo) : '',
+                        trim((string) $row->NoSerie) !== '' ? 'NO. SERIE: ' . trim((string) $row->NoSerie) : '',
+                        trim((string) $row->Tamano) !== '' ? 'TAMAÑO: ' . trim((string) $row->Tamano) : '',
+                        trim((string) $row->Color) !== '' ? 'COLOR: ' . trim((string) $row->Color) : '',
+                        trim((string) $row->Observaciones),
+                    ]);
+
+                    $branchItems[] = [
+                        'sucursal' => $sucNombre,
+                        'contrato' => (int) $row->NumContrato,
+                        'folio' => (string) $row->Folio,
+                        'fecha' => (string) ($row->Fecha ?? ''),
+                        'vence' => $vence,
+                        'estatus' => $estatus,
+                        'cliente' => trim((string) $row->Cliente) ?: 'Sin cliente',
+                        'tipo_tasa' => (string) ($row->TipoTasa ?? ''),
+                        'familia' => $familia,
+                        'tipo_prenda' => (string) $row->TipoNombre,
+                        'codigo' => (string) $row->Codigo,
+                        'cantidad' => (int) $row->Cantidad,
+                        'articulo' => trim((string) $row->Articulo),
+                        'hechura' => trim((string) $row->Hechura),
+                        'marca' => trim((string) $row->Marca),
+                        'modelo' => trim((string) $row->Modelo),
+                        'no_serie' => trim((string) $row->NoSerie),
+                        'tamano' => trim((string) $row->Tamano),
+                        'color' => trim((string) $row->Color),
+                        'descripcion' => implode(' ', $descParts),
+                        'kilates' => trim((string) $row->KilatesDesc),
+                        'peso_total' => round($pesoTotal, 3),
+                        'peso_piedras' => round($pesoPiedras, 3),
+                        'peso_neto' => round($pesoNeto, 3),
+                        'prestamo' => round($prestamo, 2),
+                        'avaluo' => round($avaluo, 2),
+                        'ubicacion' => trim((string) ($row->DetUbicacion ?: $row->EmpUbicacion ?: '')),
+                        '_sort_id' => (int) $row->IDDetalle,
+                    ];
+
+                    $branchStats['prendas']++;
+                    if ($estatus === 'Vencido') {
+                        $branchStats['vencidos']++;
+                    } else {
+                        $branchStats['vigentes']++;
+                    }
+                    $branchStats['peso_total'] += $pesoTotal;
+                    $branchStats['peso_neto'] += $pesoNeto;
+                    $branchStats['prestamo'] += $prestamo;
+                    $branchStats['avaluo'] += $avaluo;
+                }
+
+                foreach ($autoRows as $row) {
+                    $contratosSet[(int) $row->IDEmpeno] = true;
+                    $vence = (string) ($row->Vencimiento ?? '');
+                    $estatus = ($vence !== '' && $vence < $hoy) ? 'Vencido' : 'Vigente';
+                    $prestamo = (float) ($row->DetPrestamo > 0 ? $row->DetPrestamo : $row->EmpPrestamo);
+                    $avaluo = (float) $row->EmpAvaluo;
+                    $articulo = trim((string) ($row->MarcayModelo ?: ($row->Marca . ' ' . $row->Modelo)));
+
+                    $descParts = array_filter([
+                        '1 AUTO ' . $articulo,
+                        trim((string) $row->Anio) !== '' ? 'AÑO: ' . trim((string) $row->Anio) : '',
+                        trim((string) $row->Color) !== '' ? 'COLOR: ' . trim((string) $row->Color) : '',
+                        trim((string) $row->Placas) !== '' ? 'PLACAS: ' . trim((string) $row->Placas) : '',
+                        trim((string) $row->VIN) !== '' ? 'VIN: ' . trim((string) $row->VIN) : '',
+                        trim((string) $row->Observaciones),
+                    ]);
+
+                    $branchItems[] = [
+                        'sucursal' => $sucNombre,
+                        'contrato' => (int) $row->NumContrato,
+                        'folio' => (string) $row->Folio,
+                        'fecha' => (string) ($row->Fecha ?? ''),
+                        'vence' => $vence,
+                        'estatus' => $estatus,
+                        'cliente' => trim((string) $row->Cliente) ?: 'Sin cliente',
+                        'tipo_tasa' => (string) ($row->TipoTasa ?? ''),
+                        'familia' => 'Autos',
+                        'tipo_prenda' => 'AUTO',
+                        'codigo' => (string) $row->Codigo,
+                        'cantidad' => 1,
+                        'articulo' => $articulo ?: 'VEHICULO',
+                        'hechura' => '',
+                        'marca' => trim((string) $row->Marca),
+                        'modelo' => trim((string) $row->Modelo),
+                        'no_serie' => trim((string) $row->VIN),
+                        'tamano' => (string) $row->Anio,
+                        'color' => trim((string) $row->Color),
+                        'descripcion' => implode(' ', $descParts),
+                        'kilates' => '',
+                        'peso_total' => 0.0,
+                        'peso_piedras' => 0.0,
+                        'peso_neto' => 0.0,
+                        'prestamo' => round($prestamo, 2),
+                        'avaluo' => round($avaluo, 2),
+                        'ubicacion' => trim((string) ($row->EmpUbicacion ?? '')),
+                        '_sort_id' => (int) $row->IDDetalle,
+                    ];
+
+                    $branchStats['prendas']++;
+                    if ($estatus === 'Vencido') {
+                        $branchStats['vencidos']++;
+                    } else {
+                        $branchStats['vigentes']++;
+                    }
+                    $branchStats['prestamo'] += $prestamo;
+                    $branchStats['avaluo'] += $avaluo;
+                }
+
+                // Ordenar por NumContrato ASC (igual que Reporte Depositaría oficial de MySonda)
+                usort($branchItems, fn($a, $b) => ($a['contrato'] <=> $b['contrato']) ?: ($a['_sort_id'] <=> $b['_sort_id']));
+                foreach ($branchItems as &$bi) {
+                    unset($bi['_sort_id']);
+                }
+                unset($bi);
+
+                $branchStats['contratos'] = count($contratosSet);
+                $branchStats['peso_total'] = round($branchStats['peso_total'], 3);
+                $branchStats['peso_neto'] = round($branchStats['peso_neto'], 3);
+                $branchStats['prestamo'] = round($branchStats['prestamo'], 2);
+                $branchStats['avaluo'] = round($branchStats['avaluo'], 2);
+
+                $porSucursal[] = $branchStats;
+                array_push($items, ...$branchItems);
+            } catch (\Throwable $e) {
+                Log::error("Error consultando Depositaría MySonda {$dbName}: " . $e->getMessage());
+                $errores[] = [
+                    'sucursal' => $sucNombre,
+                    'db' => $dbName,
+                    'error' => $e->getMessage(),
+                ];
+            } finally {
+                DB::disconnect($connName);
+            }
+        }
+
+        return [
+            'generado_en' => now()->format('Y-m-d H:i:s'),
+            'total_prendas' => count($items),
+            'por_sucursal' => $porSucursal,
+            'items' => $items,
+            'errores' => $errores,
+        ];
+    }
+
+    /**
      * Carga detallesempeno agregados SOLO para los IDEmpeno solicitados (evita full-table scan).
      */
     private function loadDetallesEmpenoByIds($conn, array $ids): array

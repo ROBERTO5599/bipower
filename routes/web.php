@@ -134,6 +134,7 @@ Route::middleware('auth')->group(function () {
     // Módulo Piloto MySonda (Fase 1 - Separado de SVM)
     Route::get('/mysonda/resumen-operaciones', [MysondaController::class, 'index'])->name('mysonda.index');
     Route::get('/mysonda/resumen-operaciones/data', [MysondaController::class, 'data'])->name('mysonda.data');
+    Route::get('/mysonda/depositaria/data', [MysondaController::class, 'depositaria'])->name('mysonda.depositaria');
 });
 
 require __DIR__ . '/auth.php';

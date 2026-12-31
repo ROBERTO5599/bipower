@@ -63,4 +63,32 @@ class MysondaController extends Controller
         $payload = $this->mysondaService->getOperacionesReport($sucursales, $fechaInicio, $fechaFin);
         return response()->json($payload);
     }
+
+    public function depositaria(Request $request)
+    {
+        if (!$request->user()?->hasMysondaAccess()) {
+            return response()->json(['error' => 'No autorizado para el módulo MySonda.'], 403);
+        }
+
+        $regionalUserId = $request->input('regional_user_id');
+        $sucursales = PowerBIPermissionService::getPermittedMysondaSucursales(null, $regionalUserId);
+
+        $sucursalId = $request->input('sucursal_id');
+        if (!empty($sucursalId)) {
+            $sucursales = $sucursales->where('id_valora_mas', (int) $sucursalId)->values();
+        }
+
+        if ($sucursales->isEmpty()) {
+            return response()->json([
+                'generado_en' => now()->format('Y-m-d H:i:s'),
+                'total_prendas' => 0,
+                'por_sucursal' => [],
+                'items' => [],
+                'errores' => [['sucursal' => 'General', 'db' => '-', 'error' => 'No hay sucursales MySonda activas o permitidas.']],
+            ]);
+        }
+
+        $payload = $this->mysondaService->getDepositariaReport($sucursales);
+        return response()->json($payload);
+    }
 }

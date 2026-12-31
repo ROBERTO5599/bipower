@@ -103,6 +103,9 @@
             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setQuickRange('hoy')">Hoy</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setQuickRange('ayer')">Ayer</button>
             <button type="button" class="btn btn-outline-secondary btn-sm" onclick="setQuickRange('mes')">Mes actual</button>
+            <button type="button" class="btn btn-primary btn-sm" onclick="downloadDepositariaExcel()">
+                <i class="bi bi-box-arrow-down me-1"></i>Descargar Depositaría
+            </button>
             <div class="btn-group btn-group-sm">
                 <button type="button" class="btn btn-success" onclick="exportToExcel(true)">
                     <i class="bi bi-file-earmark-excel me-1"></i>Exportar Excel
@@ -1580,6 +1583,117 @@ async function exportToExcel(exportAllTabs = true) {
     a.click();
     a.remove();
     setTimeout(() => URL.revokeObjectURL(url), 1000);
+}
+
+async function downloadDepositariaExcel() {
+    if (typeof ExcelJS === 'undefined') {
+        alert('La librería de Excel aún se está cargando. Intenta de nuevo en un momento.');
+        return;
+    }
+
+    const overlay = document.getElementById('mysonda-loading');
+    const loadingText = overlay.querySelector('.fw-semibold');
+    const prevText = loadingText ? loadingText.textContent : '';
+    if (loadingText) loadingText.textContent = 'Generando Reporte de Depositaría en Excel...';
+    overlay.style.display = 'flex';
+
+    try {
+        const params = new URLSearchParams();
+        const sucEl = document.getElementById('mysonda_sucursal_id');
+        const regEl = document.getElementById('regional_user_id');
+        if (sucEl && sucEl.value) params.set('sucursal_id', sucEl.value);
+        if (regEl && regEl.value) params.set('regional_user_id', regEl.value);
+
+        const res = await fetch(`{{ route('mysonda.depositaria') }}?${params.toString()}`, {
+            headers: { 'Accept': 'application/json' }
+        });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const data = await res.json();
+
+        if (!data.items || data.items.length === 0) {
+            alert('No se encontraron prendas en depositaría para la selección actual.');
+            return;
+        }
+
+        const wb = new ExcelJS.Workbook();
+        wb.creator = 'Valora Más Power BI - MySonda';
+        wb.created = new Date();
+
+        // Hoja 1: Resumen Depositaría por sucursal
+        const resHeaders = ['Sucursal', 'Contratos', 'Prendas', 'Vigentes', 'Vencidos', 'Peso T. (g)', 'Peso Neto (g)', 'Préstamo', 'Avalúo'];
+        const resRows = (data.por_sucursal || []).map(s => [
+            `${s.nombre} (#${s.id_valora_mas})`,
+            s.contratos,
+            s.prendas,
+            s.vigentes,
+            s.vencidos,
+            s.peso_total,
+            s.peso_neto,
+            s.prestamo,
+            s.avaluo
+        ]);
+        const r2 = (n) => Math.round(n * 100) / 100;
+        const r3 = (n) => Math.round(n * 1000) / 1000;
+        const resTot = [
+            `TOTAL (${resRows.length})`,
+            sum(data.por_sucursal, 'contratos'),
+            sum(data.por_sucursal, 'prendas'),
+            sum(data.por_sucursal, 'vigentes'),
+            sum(data.por_sucursal, 'vencidos'),
+            r3(sum(data.por_sucursal, 'peso_total')),
+            r3(sum(data.por_sucursal, 'peso_neto')),
+            r2(sum(data.por_sucursal, 'prestamo')),
+            r2(sum(data.por_sucursal, 'avaluo'))
+        ];
+        buildAutoFitSheet(wb, 'Resumen Depositaría', resHeaders, resRows, resTot);
+
+        // Hoja 2: Detalle completo de Depositaría (todas las prendas en una sola hoja continua)
+        const depHeaders = [
+            'Sucursal', 'Contrato', 'Folio', 'Fecha', 'Vence', 'Estatus', 'Cliente',
+            'Tipo Tasa', 'Familia', 'Tipo Prenda', 'Código', 'Cant.', 'Artículo',
+            'Hechura', 'Marca', 'Modelo', 'No. Serie', 'Tamaño', 'Color',
+            'Descripción Completa', 'Kilates', 'Peso T.', 'Peso P.', 'Peso Neto',
+            'Préstamo', 'Avalúo', 'Ubicación'
+        ];
+        const depRows = data.items.map(it => [
+            it.sucursal, it.contrato, it.folio, it.fecha, it.vence, it.estatus, it.cliente,
+            it.tipo_tasa, it.familia, it.tipo_prenda, it.codigo, it.cantidad, it.articulo,
+            it.hechura, it.marca, it.modelo, it.no_serie, it.tamano, it.color,
+            it.descripcion, it.kilates, it.peso_total, it.peso_piedras, it.peso_neto,
+            it.prestamo, it.avaluo, it.ubicacion
+        ]);
+        const depTot = [
+            `TOTAL (${data.items.length} prendas)`, '', '', '', '', '', '',
+            '', '', '', '', sum(data.items, 'cantidad'), '',
+            '', '', '', '', '', '',
+            '', '', r3(sum(data.items, 'peso_total')), r3(sum(data.items, 'peso_piedras')), r3(sum(data.items, 'peso_neto')),
+            r2(sum(data.items, 'prestamo')), r2(sum(data.items, 'avaluo')), ''
+        ];
+        buildAutoFitSheet(wb, 'Depositaría', depHeaders, depRows, depTot);
+
+        const today = new Date().toISOString().slice(0, 10);
+        const sucSlug = (sucEl && sucEl.value && sucEl.selectedOptions[0])
+            ? sucEl.selectedOptions[0].textContent.trim().toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+            : 'todas';
+
+        const buffer = await wb.xlsx.writeBuffer();
+        const blob = new Blob([buffer], {
+            type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+        });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `mysonda_depositaria_${sucSlug}_${today}.xlsx`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 1000);
+    } catch (err) {
+        alert('Error al descargar Depositaría: ' + err.message);
+    } finally {
+        if (loadingText) loadingText.textContent = prevText;
+        overlay.style.display = 'none';
+    }
 }
 
 document.addEventListener('DOMContentLoaded', () => {
