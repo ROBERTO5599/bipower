@@ -407,7 +407,7 @@
 @endsection
 
 @section('scripts')
-<script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script>
 let currentPayload = null;
 let activeTabKey = 'tab-unificado';
@@ -984,25 +984,206 @@ function renderActiveDetailTable(rebuildHeader = true) {
     tfoot.innerHTML = cfg.totals(rows);
 }
 
-function buildAutoFitSheet(headers, dataRows, totalRow = null) {
+const EXCEL_THEME = {
+    purpleDark: 'FF370E4D',
+    purpleMid: 'FF4E1A6B',
+    cream: 'FFF2EEDB',
+    zebra: 'FFFAF7EE',
+    white: 'FFFFFFFF',
+    greenSoft: 'FFD4EDDA',
+    cyanSoft: 'FFCFF4FC',
+    blueSoft: 'FFEDF4FF',
+    borderSoft: 'FFD8D2BF',
+    borderTable: 'FFE2DDD0',
+    textDark: 'FF212529',
+    textLabel: 'FF2C1A35',
+    textBlue: 'FF0070C0',
+    textGreen: 'FF0F5132',
+    textRed: 'FFC0392B',
+    fmtMoney: '$#,##0.00',
+    fmtInt: '#,##0',
+    fmtDec: '#,##0.00',
+};
+
+const EXCEL_THIN_BORDER = {
+    top: { style: 'thin', color: { argb: EXCEL_THEME.borderSoft } },
+    left: { style: 'thin', color: { argb: EXCEL_THEME.borderSoft } },
+    bottom: { style: 'thin', color: { argb: EXCEL_THEME.borderSoft } },
+    right: { style: 'thin', color: { argb: EXCEL_THEME.borderSoft } },
+};
+
+function styleExcelCell(cell, opts = {}) {
+    if (opts.fill) {
+        cell.fill = { type: 'pattern', pattern: 'solid', fgColor: { argb: opts.fill } };
+    }
+    cell.font = {
+        name: 'Calibri',
+        size: opts.size || 10,
+        bold: !!opts.bold,
+        color: { argb: opts.color || EXCEL_THEME.textDark },
+    };
+    if (opts.align || opts.wrapText) {
+        cell.alignment = {
+            horizontal: opts.align || 'left',
+            vertical: 'middle',
+            wrapText: !!opts.wrapText,
+        };
+    } else {
+        cell.alignment = { vertical: 'middle' };
+    }
+    if (opts.border) {
+        cell.border = opts.border;
+    }
+    if (opts.numFmt) {
+        cell.numFmt = opts.numFmt;
+    }
+}
+
+function getDetailColFormat(header) {
+    const h = String(header || '').trim().toLowerCase();
+    if (h === 'prendas') return EXCEL_THEME.fmtInt;
+    if (h === 'peso' || h.includes('peso')) return EXCEL_THEME.fmtDec;
+    if (
+        h.includes('avalúo') || h.includes('préstamo') || h.includes('pago cuenta') ||
+        h.includes('intereses') || h.includes('descuento') || h === 'desc.' ||
+        h === 'iva' || h.includes('total') || h === 'venta' || h === 'utilidad' ||
+        h === 'precio' || h === 'abonado' || h === 'abono' || h === 'efectivo' ||
+        h === 'tarjeta' || h === 'saldo' || h === 'importe'
+    ) {
+        return EXCEL_THEME.fmtMoney;
+    }
+    return null;
+}
+
+function buildAutoFitSheet(wb, sheetName, headers, dataRows, totalRow = null) {
+    const ws = wb.addWorksheet(sheetName, {
+        views: [{ state: 'frozen', ySplit: 1, showGridLines: true }],
+    });
+
     const aoa = [headers, ...dataRows];
     if (totalRow) {
         aoa.push(totalRow);
     }
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = headers.map((h, colIdx) => {
+
+    const colFormats = headers.map(getDetailColFormat);
+
+    // Fila 1: Encabezados con color morado MySonda
+    const headerRow = ws.addRow(headers);
+    headerRow.height = 26;
+    headerRow.eachCell((cell) => {
+        styleExcelCell(cell, {
+            fill: EXCEL_THEME.purpleDark,
+            color: EXCEL_THEME.white,
+            bold: true,
+            size: 10,
+            align: 'center',
+            wrapText: true,
+            border: {
+                top: { style: 'thin', color: { argb: EXCEL_THEME.purpleDark } },
+                bottom: { style: 'medium', color: { argb: EXCEL_THEME.purpleDark } },
+                left: { style: 'thin', color: { argb: EXCEL_THEME.purpleMid } },
+                right: { style: 'thin', color: { argb: EXCEL_THEME.purpleMid } },
+            },
+        });
+    });
+
+    // Filas de datos (mismas filas y valores exactos, con zebra y formato)
+    dataRows.forEach((rowVals, idx) => {
+        const normalized = rowVals.map((val, cIdx) => {
+            if (colFormats[cIdx] && val !== '' && val !== null && val !== undefined && !isNaN(Number(val))) {
+                return Number(val);
+            }
+            return val;
+        });
+        const row = ws.addRow(normalized);
+        row.height = 20;
+        const rowFill = idx % 2 === 1 ? EXCEL_THEME.zebra : EXCEL_THEME.white;
+        for (let c = 1; c <= headers.length; c++) {
+            const cell = row.getCell(c);
+            const fmt = colFormats[c - 1];
+            const val = cell.value;
+            let textColor = EXCEL_THEME.textDark;
+            let isBold = false;
+            const hLower = String(headers[c - 1] || '').trim().toLowerCase();
+            if (hLower === 'flujo') {
+                if (val === 'ENTRADA') { textColor = EXCEL_THEME.textGreen; isBold = true; }
+                else if (val === 'SALIDA') { textColor = EXCEL_THEME.textRed; isBold = true; }
+            } else if (hLower === 'tipo' && (val === 'CARGO' || val === 'ABONO')) {
+                textColor = val === 'CARGO' ? EXCEL_THEME.textGreen : EXCEL_THEME.textRed;
+                isBold = true;
+            } else if (hLower === 'utilidad' && typeof val === 'number') {
+                textColor = val >= 0 ? EXCEL_THEME.textGreen : EXCEL_THEME.textRed;
+                isBold = true;
+            }
+            styleExcelCell(cell, {
+                fill: rowFill,
+                color: textColor,
+                bold: isBold,
+                align: fmt ? 'right' : 'left',
+                numFmt: typeof val === 'number' ? fmt : null,
+                border: {
+                    top: { style: 'thin', color: { argb: EXCEL_THEME.borderTable } },
+                    bottom: { style: 'thin', color: { argb: EXCEL_THEME.borderTable } },
+                    left: { style: 'thin', color: { argb: EXCEL_THEME.borderTable } },
+                    right: { style: 'thin', color: { argb: EXCEL_THEME.borderTable } },
+                },
+            });
+        }
+    });
+
+    // Fila de totales (misma fila exacta con diseño crema y borde superior morado)
+    if (totalRow) {
+        const normalizedTot = totalRow.map((val, cIdx) => {
+            if (colFormats[cIdx] && val !== '' && val !== null && val !== undefined && !isNaN(Number(val))) {
+                return Number(val);
+            }
+            return val;
+        });
+        const tRow = ws.addRow(normalizedTot);
+        tRow.height = 23;
+        for (let c = 1; c <= headers.length; c++) {
+            const cell = tRow.getCell(c);
+            const fmt = colFormats[c - 1];
+            styleExcelCell(cell, {
+                fill: EXCEL_THEME.cream,
+                color: EXCEL_THEME.purpleDark,
+                bold: true,
+                size: 10,
+                align: fmt ? 'right' : 'left',
+                numFmt: typeof cell.value === 'number' ? fmt : null,
+                border: {
+                    top: { style: 'medium', color: { argb: EXCEL_THEME.purpleDark } },
+                    bottom: { style: 'medium', color: { argb: EXCEL_THEME.purpleDark } },
+                    left: { style: 'thin', color: { argb: EXCEL_THEME.borderSoft } },
+                    right: { style: 'thin', color: { argb: EXCEL_THEME.borderSoft } },
+                },
+            });
+        }
+    }
+
+    // Autofiltro en encabezados
+    if (headers.length > 0) {
+        ws.autoFilter = {
+            from: { row: 1, column: 1 },
+            to: { row: Math.max(1, dataRows.length + 1), column: headers.length },
+        };
+    }
+
+    // Autoajuste de anchos de columna
+    headers.forEach((h, colIdx) => {
         let maxLen = String(h || '').length;
         for (let i = 0; i < Math.min(aoa.length, 500); i++) {
             const val = aoa[i][colIdx];
             const len = val === null || val === undefined ? 0 : String(val).length;
             if (len > maxLen) maxLen = len;
         }
-        return { wch: Math.min(Math.max(maxLen + 3, 10), 45) };
+        ws.getColumn(colIdx + 1).width = Math.min(Math.max(maxLen + 4, 12), 45);
     });
+
     return ws;
 }
 
-function buildResumenDashboardSheet(data) {
+function buildResumenDashboardSheet(wb, data) {
     const r = data.resumen;
     const sucSelect = document.getElementById('mysonda_sucursal_id');
     const sucLabel = sucSelect && sucSelect.selectedOptions.length > 0
@@ -1010,44 +1191,46 @@ function buildResumenDashboardSheet(data) {
         : 'Todas las Sucursales MySonda';
 
     const aoa = [];
-    // Encabezado general
+    // Encabezado general (Fila 1)
     aoa.push(['MYSONDA — RESUMEN DE OPERACIONES', '', '', 'Sucursal:', sucLabel, '', 'Periodo:', `${data.rango.fecha_inicio} a ${data.rango.fecha_fin}`]);
     aoa.push([]);
 
-    // BLOQUE 1: EMPEÑOS | REFRENDOS | DESEMPEÑOS (lado a lado como en pantalla)
+    // BLOQUE 1 (Filas 3-11): EMPEÑOS | REFRENDOS | DESEMPEÑOS
     aoa.push(['EMPEÑOS', '', '', 'REFRENDOS', '', '', 'DESEMPEÑOS', '']);
-    aoa.push(['Contratos:', r.empenos.contratos, '', 'Contratos:', r.refrendos.contratos, '', 'Contratos:', r.desempenos.contratos]);
-    aoa.push(['Prendas:', r.empenos.prendas, '', 'Prendas:', r.refrendos.prendas, '', 'Prendas:', r.desempenos.prendas]);
-    aoa.push(['Avalúo:', r.empenos.avaluo, '', 'Préstamo:', r.refrendos.prestamo, '', 'Préstamo:', r.desempenos.prestamo]);
-    aoa.push(['Préstamo:', r.empenos.prestamo, '', 'Pago a Cuenta:', r.refrendos.pago_cuenta, '', 'Intereses (Int+Alm+Otros):', r.desempenos.intereses]);
-    aoa.push(['', '', '', 'Intereses:', r.refrendos.intereses, '', 'Descuentos:', r.desempenos.descuentos]);
-    aoa.push(['', '', '', 'Descuentos:', r.refrendos.descuentos, '', 'IVA:', r.desempenos.iva]);
-    aoa.push(['', '', '', 'IVA:', r.refrendos.iva, '', 'TOTAL COBRADO:', r.desempenos.total_cobrado]);
-    aoa.push(['', '', '', 'TOTAL COBRADO:', r.refrendos.total_cobrado, '', '', '']);
+    aoa.push(['Contratos:', Number(r.empenos.contratos || 0), '', 'Contratos:', Number(r.refrendos.contratos || 0), '', 'Contratos:', Number(r.desempenos.contratos || 0)]);
+    aoa.push(['Prendas:', Number(r.empenos.prendas || 0), '', 'Prendas:', Number(r.refrendos.prendas || 0), '', 'Prendas:', Number(r.desempenos.prendas || 0)]);
+    aoa.push(['Avalúo:', Number(r.empenos.avaluo || 0), '', 'Préstamo:', Number(r.refrendos.prestamo || 0), '', 'Préstamo:', Number(r.desempenos.prestamo || 0)]);
+    aoa.push(['Préstamo:', Number(r.empenos.prestamo || 0), '', 'Pago a Cuenta:', Number(r.refrendos.pago_cuenta || 0), '', 'Intereses (Int+Alm+Otros):', Number(r.desempenos.intereses || 0)]);
+    aoa.push(['', '', '', 'Intereses:', Number(r.refrendos.intereses || 0), '', 'Descuentos:', Number(r.desempenos.descuentos || 0)]);
+    aoa.push(['', '', '', 'Descuentos:', Number(r.refrendos.descuentos || 0), '', 'IVA:', Number(r.desempenos.iva || 0)]);
+    aoa.push(['', '', '', 'IVA:', Number(r.refrendos.iva || 0), '', 'TOTAL COBRADO:', Number(r.desempenos.total_cobrado || 0)]);
+    aoa.push(['', '', '', 'TOTAL COBRADO:', Number(r.refrendos.total_cobrado || 0), '', '', '']);
     aoa.push([]);
 
-    // BLOQUE 2: VENTA PRENDAS | APARTADOS LIQUIDADOS | ABONOS / APARTADOS
+    // BLOQUE 2 (Filas 13-19): VENTA PRENDAS | APARTADOS LIQUIDADOS | ABONOS / APARTADOS
     aoa.push(['VENTA PRENDAS', '', '', 'APARTADOS LIQUIDADOS', '', '', 'ABONOS / APARTADOS', '']);
-    aoa.push(['Prendas:', r.venta_prendas.prendas, '', 'Prendas:', r.apartados_liquidados.prendas, '', 'Prendas:', r.abonos_apartados.prendas]);
-    aoa.push(['Peso (g):', r.venta_prendas.peso, '', 'Peso (g):', r.apartados_liquidados.peso, '', 'Peso (g):', r.abonos_apartados.peso]);
-    aoa.push(['Préstamo (Costo):', r.venta_prendas.prestamo, '', 'Préstamo:', r.apartados_liquidados.prestamo, '', 'Préstamo:', r.abonos_apartados.prestamo]);
-    aoa.push(['Avalúo / Precio Vitrina:', r.venta_prendas.avaluo, '', 'Precio:', r.apartados_liquidados.precio, '', 'Precio:', r.abonos_apartados.precio]);
-    aoa.push(['Ventas:', r.venta_prendas.ventas, '', 'ABONADO:', r.apartados_liquidados.abonado, '', 'TOTAL ABONOS:', r.abonos_apartados.total]);
-    aoa.push(['UTILIDAD DE VENTA:', r.venta_prendas.utilidad, '', '', '', '', '', '']);
+    aoa.push(['Prendas:', Number(r.venta_prendas.prendas || 0), '', 'Prendas:', Number(r.apartados_liquidados.prendas || 0), '', 'Prendas:', Number(r.abonos_apartados.prendas || 0)]);
+    aoa.push(['Peso (g):', Number(r.venta_prendas.peso || 0), '', 'Peso (g):', Number(r.apartados_liquidados.peso || 0), '', 'Peso (g):', Number(r.abonos_apartados.peso || 0)]);
+    aoa.push(['Préstamo (Costo):', Number(r.venta_prendas.prestamo || 0), '', 'Préstamo:', Number(r.apartados_liquidados.prestamo || 0), '', 'Préstamo:', Number(r.abonos_apartados.prestamo || 0)]);
+    aoa.push(['Avalúo / Precio Vitrina:', Number(r.venta_prendas.avaluo || 0), '', 'Precio:', Number(r.apartados_liquidados.precio || 0), '', 'Precio:', Number(r.abonos_apartados.precio || 0)]);
+    aoa.push(['Ventas:', Number(r.venta_prendas.ventas || 0), '', 'ABONADO:', Number(r.apartados_liquidados.abonado || 0), '', 'TOTAL ABONOS:', Number(r.abonos_apartados.total || 0)]);
+    aoa.push(['UTILIDAD DE VENTA:', Number(r.venta_prendas.utilidad || 0), '', '', '', '', '', '']);
     aoa.push([]);
 
-    // BLOQUE 3: ENTRADAS VS SALIDAS (CAJA Y BÓVEDA) | OTROS + CARTERA E INVENTARIO
+    // BLOQUE 3 (Filas 21-27): ENTRADAS VS SALIDAS (CAJA Y BÓVEDA) | OTROS + CARTERA E INVENTARIO
     aoa.push(['ENTRADAS VS SALIDAS (CAJA Y BÓVEDA)', '', '', '', '', 'OTROS CONCEPTOS + CARTERA E INVENTARIO ACTUAL', '', '', '']);
-    aoa.push(['Saldo Inicial Bóveda:', r.flujo.saldo_inicial_boveda, 'Demasías:', r.flujo.demasias, '', 'Reimpresiones:', r.reimpresiones.total, 'Cartera Vigente:', r.cartera.vigente]);
-    aoa.push(['Aportación Bóveda:', r.flujo.aportacion_boveda, 'Entradas (Caja):', r.flujo.entradas, '', 'Comisión Tarjetas:', r.comision_tarjetas.total, 'Cartera Vencida:', r.cartera.vencida]);
-    aoa.push(['Retiros Bóveda:', r.flujo.retiros_boveda, 'Salidas (Caja):', r.flujo.salidas, '', 'Gastos del periodo:', r.gastos.importe, 'Inv. Piso (Piezas):', r.inventario_piso.piezas]);
-    aoa.push(['Dotación a Caja:', r.flujo.dotacion_caja, 'EFECTIVO CAJA:', r.flujo.efectivo_caja, '', 'Empeños Oro:', r.familias_empenos.Oro, 'Inv. Piso (Préstamo):', r.inventario_piso.costo]);
-    aoa.push(['Retiros de Caja:', r.flujo.retiros_caja, 'Efectivo Bóveda:', r.flujo.efectivo_boveda, '', 'Empeños Plata:', r.familias_empenos.Plata, 'Inv. Piso (Precio Venta):', r.inventario_piso.precio_venta]);
-    aoa.push(['Cobros Tarjeta:', r.flujo.cobros_tarjeta, '', '', '', 'Empeños Varios / Autos:', `${fmtMoney(r.familias_empenos.Varios)} / ${fmtMoney(r.familias_empenos.Autos)}`, 'Contratos Vig. / Venc.:', `${r.cartera.contratos_vigentes} / ${r.cartera.contratos_vencidos}`]);
+    aoa.push(['Saldo Inicial Bóveda:', Number(r.flujo.saldo_inicial_boveda || 0), 'Demasías:', Number(r.flujo.demasias || 0), '', 'Reimpresiones:', Number(r.reimpresiones.total || 0), 'Cartera Vigente:', Number(r.cartera.vigente || 0)]);
+    aoa.push(['Aportación Bóveda:', Number(r.flujo.aportacion_boveda || 0), 'Entradas (Caja):', Number(r.flujo.entradas || 0), '', 'Comisión Tarjetas:', Number(r.comision_tarjetas.total || 0), 'Cartera Vencida:', Number(r.cartera.vencida || 0)]);
+    aoa.push(['Retiros Bóveda:', Number(r.flujo.retiros_boveda || 0), 'Salidas (Caja):', Number(r.flujo.salidas || 0), '', 'Gastos del periodo:', Number(r.gastos.importe || 0), 'Inv. Piso (Piezas):', Number(r.inventario_piso.piezas || 0)]);
+    aoa.push(['Dotación a Caja:', Number(r.flujo.dotacion_caja || 0), 'EFECTIVO CAJA:', Number(r.flujo.efectivo_caja || 0), '', 'Empeños Oro:', Number(r.familias_empenos.Oro || 0), 'Inv. Piso (Préstamo):', Number(r.inventario_piso.costo || 0)]);
+    aoa.push(['Retiros de Caja:', Number(r.flujo.retiros_caja || 0), 'Efectivo Bóveda:', Number(r.flujo.efectivo_boveda || 0), '', 'Empeños Plata:', Number(r.familias_empenos.Plata || 0), 'Inv. Piso (Precio Venta):', Number(r.inventario_piso.precio_venta || 0)]);
+    aoa.push(['Cobros Tarjeta:', Number(r.flujo.cobros_tarjeta || 0), '', '', '', 'Empeños Varios / Autos:', `${fmtMoney(r.familias_empenos.Varios)} / ${fmtMoney(r.familias_empenos.Autos)}`, 'Contratos Vig. / Venc.:', `${r.cartera.contratos_vigentes} / ${r.cartera.contratos_vencidos}`]);
     aoa.push([]);
 
-    // BLOQUE 4: COMPARATIVO POR SUCURSAL MYSONDA (en la misma primera hoja!)
+    // BLOQUE 4 (Filas 29+): COMPARATIVO POR SUCURSAL MYSONDA (en la misma primera hoja)
+    const compTitleRowIdx = aoa.length + 1; // 29
     aoa.push(['COMPARATIVO POR SUCURSAL MYSONDA']);
+    const compHeaderRowIdx = aoa.length + 1; // 30
     aoa.push([
         'SUCURSAL', 'EMPEÑOS ($)', 'EMPEÑOS (#)', 'REFRENDOS ($)', 'REFRENDOS (#)',
         'REFRENDO (PRÉSTAMO + INTERESES)', 'DESEMPEÑOS ($)', 'DESEMPEÑOS (#)', 'VENTAS ($)', 'VENTAS (#)',
@@ -1055,35 +1238,251 @@ function buildResumenDashboardSheet(data) {
     ]);
 
     const tot = Array(15).fill(0);
+    const compDataStartIdx = aoa.length + 1; // 31
     (data.por_sucursal || []).forEach(s => {
         const sr = s.resumen;
         const cartera = Number(sr.cartera.vigente || 0) + Number(sr.cartera.vencida || 0);
         const refPrestInt = Math.round(calcRefrendoPrestamoIntereses(sr) * 100) / 100;
         const vals = [
-            sr.empenos.prestamo, sr.empenos.contratos,
-            sr.refrendos.prestamo, sr.refrendos.contratos,
+            Number(sr.empenos.prestamo || 0), Number(sr.empenos.contratos || 0),
+            Number(sr.refrendos.prestamo || 0), Number(sr.refrendos.contratos || 0),
             refPrestInt,
-            sr.desempenos.total_cobrado, sr.desempenos.contratos,
-            sr.venta_prendas.ventas, sr.venta_prendas.prendas,
-            sr.abonos_apartados.total, sr.gastos.importe,
-            sr.flujo.entradas, sr.flujo.salidas,
-            sr.flujo.efectivo_caja, cartera
+            Number(sr.desempenos.total_cobrado || 0), Number(sr.desempenos.contratos || 0),
+            Number(sr.venta_prendas.ventas || 0), Number(sr.venta_prendas.prendas || 0),
+            Number(sr.abonos_apartados.total || 0), Number(sr.gastos.importe || 0),
+            Number(sr.flujo.entradas || 0), Number(sr.flujo.salidas || 0),
+            Number(sr.flujo.efectivo_caja || 0), cartera
         ];
         vals.forEach((v, i) => tot[i] += Number(v || 0));
         aoa.push([`${s.nombre} (#${s.id_valora_mas})`, ...vals]);
     });
 
+    let compTotalRowIdx = null;
     if ((data.por_sucursal || []).length > 0) {
         const cntSuc = data.por_sucursal.length;
+        compTotalRowIdx = aoa.length + 1;
         aoa.push([`TOTAL (${cntSuc} ${cntSuc === 1 ? 'sucursal' : 'sucursales'})`, ...tot.map(v => Math.round(v * 100) / 100)]);
     }
 
-    const ws = XLSX.utils.aoa_to_sheet(aoa);
-    ws['!cols'] = [
-        { wch: 24 }, { wch: 16 }, { wch: 18 }, { wch: 24 }, { wch: 18 },
-        { wch: 30 }, { wch: 26 }, { wch: 24 }, { wch: 18 }, { wch: 16 },
-        { wch: 16 }, { wch: 14 }, { wch: 16 }, { wch: 16 }, { wch: 16 }, { wch: 18 }
-    ];
+    const ws = wb.addWorksheet('Resumen Operaciones', {
+        views: [{ showGridLines: true }],
+    });
+    aoa.forEach(rowVals => ws.addRow(rowVals));
+
+    // Helpers de diseño estilo MySonda (encabezado morado #370E4D, etiquetas crema #F2EEDB, destacados)
+    const styleSectionHeader = (rowNum, startCol, endCol) => {
+        ws.mergeCells(rowNum, startCol, rowNum, endCol);
+        ws.getRow(rowNum).height = 24;
+        for (let c = startCol; c <= endCol; c++) {
+            styleExcelCell(ws.getCell(rowNum, c), {
+                fill: EXCEL_THEME.purpleDark,
+                color: EXCEL_THEME.white,
+                bold: true,
+                size: 11,
+                align: 'left',
+                border: {
+                    top: { style: 'thin', color: { argb: EXCEL_THEME.purpleDark } },
+                    bottom: { style: 'medium', color: { argb: EXCEL_THEME.purpleDark } },
+                    left: { style: 'thin', color: { argb: EXCEL_THEME.purpleDark } },
+                    right: { style: 'thin', color: { argb: EXCEL_THEME.purpleDark } },
+                },
+            });
+        }
+    };
+
+    const styleKvPair = (rowNum, labelCol, valCol, opts = {}) => {
+        const lblCell = ws.getCell(rowNum, labelCol);
+        const valCell = ws.getCell(rowNum, valCol);
+        ws.getRow(rowNum).height = Math.max(ws.getRow(rowNum).height || 0, 20);
+        styleExcelCell(lblCell, {
+            fill: opts.labelFill || EXCEL_THEME.cream,
+            color: opts.labelColor || EXCEL_THEME.textLabel,
+            bold: true,
+            size: 10,
+            align: 'left',
+            border: EXCEL_THIN_BORDER,
+        });
+        styleExcelCell(valCell, {
+            fill: opts.valFill || EXCEL_THEME.white,
+            color: opts.valColor || EXCEL_THEME.textDark,
+            bold: !!opts.valBold,
+            size: 10,
+            align: 'right',
+            numFmt: typeof valCell.value === 'number' ? (opts.numFmt || EXCEL_THEME.fmtMoney) : null,
+            border: EXCEL_THIN_BORDER,
+        });
+    };
+
+    // Fila 1: Banner principal
+    ws.getRow(1).height = 28;
+    ws.mergeCells(1, 1, 1, 3);
+    for (let c = 1; c <= 8; c++) {
+        const isMetaLabel = (c === 4 || c === 7);
+        const isMetaVal = (c === 5 || c === 8);
+        styleExcelCell(ws.getCell(1, c), {
+            fill: c <= 3 ? EXCEL_THEME.purpleDark : (isMetaLabel ? EXCEL_THEME.cream : (isMetaVal ? EXCEL_THEME.white : EXCEL_THEME.white)),
+            color: c <= 3 ? EXCEL_THEME.white : (isMetaLabel ? EXCEL_THEME.purpleDark : EXCEL_THEME.textDark),
+            bold: c <= 3 || isMetaLabel || isMetaVal,
+            size: c <= 3 ? 12 : 10,
+            align: isMetaLabel ? 'right' : 'left',
+            border: c === 6 ? null : EXCEL_THIN_BORDER,
+        });
+    }
+
+    // BLOQUE 1: EMPEÑOS (A-B) | REFRENDOS (D-E) | DESEMPEÑOS (G-H)
+    styleSectionHeader(3, 1, 2);
+    styleSectionHeader(3, 4, 5);
+    styleSectionHeader(3, 7, 8);
+
+    // Empeños filas 4-7
+    styleKvPair(4, 1, 2, { numFmt: EXCEL_THEME.fmtInt });
+    styleKvPair(5, 1, 2, { numFmt: EXCEL_THEME.fmtInt });
+    styleKvPair(6, 1, 2, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(7, 1, 2, { numFmt: EXCEL_THEME.fmtMoney, valColor: EXCEL_THEME.textBlue, valBold: true });
+
+    // Refrendos filas 4-11
+    styleKvPair(4, 4, 5, { numFmt: EXCEL_THEME.fmtInt });
+    styleKvPair(5, 4, 5, { numFmt: EXCEL_THEME.fmtInt });
+    styleKvPair(6, 4, 5, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(7, 4, 5, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(8, 4, 5, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(9, 4, 5, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(10, 4, 5, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(11, 4, 5, { numFmt: EXCEL_THEME.fmtMoney, valColor: EXCEL_THEME.textBlue, valBold: true, valFill: EXCEL_THEME.blueSoft });
+
+    // Desempeños filas 4-10
+    styleKvPair(4, 7, 8, { numFmt: EXCEL_THEME.fmtInt });
+    styleKvPair(5, 7, 8, { numFmt: EXCEL_THEME.fmtInt });
+    styleKvPair(6, 7, 8, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(7, 7, 8, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(8, 7, 8, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(9, 7, 8, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(10, 7, 8, { numFmt: EXCEL_THEME.fmtMoney, valColor: EXCEL_THEME.textBlue, valBold: true, valFill: EXCEL_THEME.greenSoft, labelFill: EXCEL_THEME.greenSoft, labelColor: EXCEL_THEME.textGreen });
+
+    // BLOQUE 2: VENTA PRENDAS (A-B) | APARTADOS LIQUIDADOS (D-E) | ABONOS / APARTADOS (G-H)
+    styleSectionHeader(13, 1, 2);
+    styleSectionHeader(13, 4, 5);
+    styleSectionHeader(13, 7, 8);
+
+    // Venta Prendas filas 14-19
+    styleKvPair(14, 1, 2, { numFmt: EXCEL_THEME.fmtInt });
+    styleKvPair(15, 1, 2, { numFmt: EXCEL_THEME.fmtDec });
+    styleKvPair(16, 1, 2, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(17, 1, 2, { numFmt: EXCEL_THEME.fmtMoney, valColor: EXCEL_THEME.textBlue, valBold: true });
+    styleKvPair(18, 1, 2, { numFmt: EXCEL_THEME.fmtMoney, labelFill: EXCEL_THEME.greenSoft, labelColor: EXCEL_THEME.textGreen, valFill: EXCEL_THEME.greenSoft, valColor: EXCEL_THEME.textGreen, valBold: true });
+    styleKvPair(19, 1, 2, { numFmt: EXCEL_THEME.fmtMoney, labelFill: EXCEL_THEME.cyanSoft, labelColor: EXCEL_THEME.textBlue, valFill: EXCEL_THEME.cyanSoft, valColor: EXCEL_THEME.textBlue, valBold: true });
+
+    // Apartados Liquidados filas 14-18
+    styleKvPair(14, 4, 5, { numFmt: EXCEL_THEME.fmtInt });
+    styleKvPair(15, 4, 5, { numFmt: EXCEL_THEME.fmtDec });
+    styleKvPair(16, 4, 5, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(17, 4, 5, { numFmt: EXCEL_THEME.fmtMoney, valColor: EXCEL_THEME.textBlue, valBold: true });
+    styleKvPair(18, 4, 5, { numFmt: EXCEL_THEME.fmtMoney, labelFill: EXCEL_THEME.greenSoft, labelColor: EXCEL_THEME.textGreen, valFill: EXCEL_THEME.greenSoft, valColor: EXCEL_THEME.textGreen, valBold: true });
+
+    // Abonos / Apartados filas 14-18
+    styleKvPair(14, 7, 8, { numFmt: EXCEL_THEME.fmtInt });
+    styleKvPair(15, 7, 8, { numFmt: EXCEL_THEME.fmtDec });
+    styleKvPair(16, 7, 8, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(17, 7, 8, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(18, 7, 8, { numFmt: EXCEL_THEME.fmtMoney, valColor: EXCEL_THEME.textBlue, valBold: true, valFill: EXCEL_THEME.blueSoft });
+
+    // BLOQUE 3: ENTRADAS VS SALIDAS (A-D) | OTROS CONCEPTOS + CARTERA E INVENTARIO (F-I)
+    styleSectionHeader(21, 1, 4);
+    styleSectionHeader(21, 6, 9);
+
+    // Entradas vs Salidas (A-B y C-D, filas 22-27)
+    for (let rowNum = 22; rowNum <= 27; rowNum++) {
+        styleKvPair(rowNum, 1, 2, { numFmt: EXCEL_THEME.fmtMoney });
+    }
+    styleKvPair(22, 3, 4, { numFmt: EXCEL_THEME.fmtMoney });
+    styleKvPair(23, 3, 4, { numFmt: EXCEL_THEME.fmtMoney, valColor: EXCEL_THEME.textBlue, valBold: true });
+    styleKvPair(24, 3, 4, { numFmt: EXCEL_THEME.fmtMoney, valColor: EXCEL_THEME.textRed, valBold: true });
+    styleKvPair(25, 3, 4, { numFmt: EXCEL_THEME.fmtMoney, valColor: EXCEL_THEME.textBlue, valBold: true, valFill: EXCEL_THEME.blueSoft });
+    styleKvPair(26, 3, 4, { numFmt: EXCEL_THEME.fmtMoney, valColor: EXCEL_THEME.textBlue, valBold: true });
+
+    // Otros Conceptos + Cartera e Inventario (F-G y H-I, filas 22-27)
+    for (let rowNum = 22; rowNum <= 27; rowNum++) {
+        styleKvPair(rowNum, 6, 7, { numFmt: EXCEL_THEME.fmtMoney });
+        styleKvPair(rowNum, 8, 9, {
+            numFmt: rowNum === 24 ? EXCEL_THEME.fmtInt : EXCEL_THEME.fmtMoney,
+            valColor: rowNum === 23 ? EXCEL_THEME.textRed : (rowNum === 22 ? EXCEL_THEME.textGreen : EXCEL_THEME.textDark),
+            valBold: rowNum === 22 || rowNum === 23,
+        });
+    }
+
+    // BLOQUE 4: COMPARATIVO POR SUCURSAL MYSONDA (mismas 16 columnas A-P)
+    styleSectionHeader(compTitleRowIdx, 1, 16);
+
+    const compHeaderRow = ws.getRow(compHeaderRowIdx);
+    compHeaderRow.height = 30;
+    for (let c = 1; c <= 16; c++) {
+        styleExcelCell(compHeaderRow.getCell(c), {
+            fill: EXCEL_THEME.purpleMid,
+            color: EXCEL_THEME.white,
+            bold: true,
+            size: 9.5,
+            align: 'center',
+            wrapText: true,
+            border: {
+                top: { style: 'thin', color: { argb: EXCEL_THEME.purpleDark } },
+                bottom: { style: 'medium', color: { argb: EXCEL_THEME.purpleDark } },
+                left: { style: 'thin', color: { argb: EXCEL_THEME.purpleDark } },
+                right: { style: 'thin', color: { argb: EXCEL_THEME.purpleDark } },
+            },
+        });
+    }
+
+    const intCompCols = new Set([3, 5, 8, 10]); // EMPEÑOS (#), REFRENDOS (#), DESEMPEÑOS (#), VENTAS (#)
+    const sucCount = (data.por_sucursal || []).length;
+    for (let i = 0; i < sucCount; i++) {
+        const rowNum = compDataStartIdx + i;
+        const row = ws.getRow(rowNum);
+        row.height = 21;
+        const bg = i % 2 === 1 ? EXCEL_THEME.zebra : EXCEL_THEME.white;
+        for (let c = 1; c <= 16; c++) {
+            let color = EXCEL_THEME.textDark;
+            let bold = (c === 1 || c === 15);
+            if (c === 12 || c === 14) color = EXCEL_THEME.textRed;
+            else if (c === 13) color = EXCEL_THEME.textGreen;
+            else if (c === 15 || c === 6) color = EXCEL_THEME.textBlue;
+            styleExcelCell(row.getCell(c), {
+                fill: bg,
+                color,
+                bold,
+                align: c === 1 ? 'left' : 'right',
+                numFmt: c === 1 ? null : (intCompCols.has(c) ? EXCEL_THEME.fmtInt : EXCEL_THEME.fmtMoney),
+                border: EXCEL_THIN_BORDER,
+            });
+        }
+    }
+
+    if (compTotalRowIdx) {
+        const tRow = ws.getRow(compTotalRowIdx);
+        tRow.height = 24;
+        for (let c = 1; c <= 16; c++) {
+            styleExcelCell(tRow.getCell(c), {
+                fill: EXCEL_THEME.cream,
+                color: EXCEL_THEME.purpleDark,
+                bold: true,
+                size: 10,
+                align: c === 1 ? 'left' : 'right',
+                numFmt: c === 1 ? null : (intCompCols.has(c) ? EXCEL_THEME.fmtInt : EXCEL_THEME.fmtMoney),
+                border: {
+                    top: { style: 'medium', color: { argb: EXCEL_THEME.purpleDark } },
+                    bottom: { style: 'medium', color: { argb: EXCEL_THEME.purpleDark } },
+                    left: { style: 'thin', color: { argb: EXCEL_THEME.borderSoft } },
+                    right: { style: 'thin', color: { argb: EXCEL_THEME.borderSoft } },
+                },
+            });
+        }
+    }
+
+    // Mismos anchos de columna originales (ligeramente ajustados para evitar ### con formato $)
+    const widths = [25, 18, 20, 26, 20, 30, 26, 26, 20, 16, 16, 15, 18, 18, 18, 20];
+    widths.forEach((w, idx) => {
+        ws.getColumn(idx + 1).width = w;
+    });
+
     return ws;
 }
 
@@ -1128,14 +1527,17 @@ function getRowsForExcelTab(tabKey, applyActiveFilters) {
     return { cfg, rows };
 }
 
-function exportToExcel(exportAllTabs = true) {
+async function exportToExcel(exportAllTabs = true) {
     if (!currentPayload || !currentPayload.resumen) return;
-    if (typeof XLSX === 'undefined') {
+    if (typeof ExcelJS === 'undefined') {
         alert('La librería de Excel aún se está cargando. Intenta de nuevo en un momento.');
         return;
     }
 
-    const wb = XLSX.utils.book_new();
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'Valora Más Power BI - MySonda';
+    wb.created = new Date();
+
     const tabSheets = [
         ['tab-unificado', 'Todos'],
         ['tab-empenos', 'Empeños'],
@@ -1148,26 +1550,36 @@ function exportToExcel(exportAllTabs = true) {
         ['tab-auxiliar', 'Libro Auxiliar']
     ];
 
-    // PRIMERA HOJA: Resumen de Operaciones completo + Comparativo por Sucursal (igual que la pantalla)
-    XLSX.utils.book_append_sheet(wb, buildResumenDashboardSheet(currentPayload), 'Resumen Operaciones');
+    // PRIMERA HOJA: Resumen de Operaciones completo + Comparativo por Sucursal (exactamente igual, con diseño MySonda)
+    buildResumenDashboardSheet(wb, currentPayload);
 
     if (exportAllTabs) {
         tabSheets.forEach(([key, name]) => {
             const { cfg, rows } = getRowsForExcelTab(key, true);
-            const ws = buildAutoFitSheet(cfg.headers, rows.map(cfg.csvRow), buildDetailTotalRow(key, rows));
-            XLSX.utils.book_append_sheet(wb, ws, name);
+            buildAutoFitSheet(wb, name, cfg.headers, rows.map(cfg.csvRow), buildDetailTotalRow(key, rows));
         });
     } else {
         const pair = tabSheets.find(([k]) => k === activeTabKey) || ['tab-unificado', 'Todos'];
         const { cfg, rows } = getRowsForExcelTab(pair[0], true);
-        const ws = buildAutoFitSheet(cfg.headers, rows.map(cfg.csvRow), buildDetailTotalRow(pair[0], rows));
-        XLSX.utils.book_append_sheet(wb, ws, pair[1]);
+        buildAutoFitSheet(wb, pair[1], cfg.headers, rows.map(cfg.csvRow), buildDetailTotalRow(pair[0], rows));
     }
 
     const f1 = document.getElementById('fecha_inicio').value;
     const f2 = document.getElementById('fecha_fin').value;
     const suffix = exportAllTabs ? 'operaciones_completo' : activeTabKey.replace('tab-', '');
-    XLSX.writeFile(wb, `mysonda_${suffix}_${f1}_a_${f2}.xlsx`);
+
+    const buffer = await wb.xlsx.writeBuffer();
+    const blob = new Blob([buffer], {
+        type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+    });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `mysonda_${suffix}_${f1}_a_${f2}.xlsx`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
 document.addEventListener('DOMContentLoaded', () => {
